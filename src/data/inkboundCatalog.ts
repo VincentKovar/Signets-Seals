@@ -717,6 +717,152 @@ const REGIONS = [
 
 const HOUSES_LIST: HouseId[] = ['solis', 'lumen', 'verdant', 'crimson', 'umbra'];
 
+const CODE_RIDDLES: Record<
+  number,
+  { title: string; loreEntry: string; cipherPrompt: string; cipherHash: string }
+> = {
+  6: {
+    title: 'Clue #06: Kyoto Dew Flask',
+    loreEntry:
+      'Archival Log #06 from Kyoto Bamboo Archive: Morning dew collected from sunlit archive leaves brews luminous emerald wax.',
+    cipherPrompt: 'Riddle: Name the House Verdant herbalist on the Dew Flask card who distills emerald wax.',
+    cipherHash: '4fe831c4651a51934e696d7717fde5b5a1ab2dabf05ababb459f3d136a0d23f4',
+  },
+  7: {
+    title: 'Clue #07: Observatory Meridian Pin',
+    loreEntry:
+      'Archival Log #07 from Vienna Clockwork Opera: Every morning, twenty-five brass pins on the observatory dome are polished to mirror shine.',
+    cipherPrompt: 'Riddle: Enter the first name of the House Solis Dial Apprentice on the Meridian Pin card.',
+    cipherHash: '607a256387f7367067947ae188a8653c751c5ab9c5e6ca1e7196fd0c53740818',
+  },
+  8: {
+    title: 'Clue #08: Petra Ruby Arch',
+    loreEntry:
+      'Archival Log #08 from Petra Rose Treasury: Someone swung across the red sandstone chasms before rival Houses finished reading the map.',
+    cipherPrompt: 'Riddle: Enter the first name of the House Anvil Canyon Runner on the Ruby Arch card.',
+    cipherHash: '02924ad54244444b96a1f1aa828c77358142cd43f488a9913abfe286f36dc99b',
+  },
+  9: {
+    title: 'Clue #09: Sky-Bridge Blueprint',
+    loreEntry:
+      'Archival Log #09 from London Meridian Crypt: Brass suspension cables connect all five floating expedition islands.',
+    cipherPrompt: 'Riddle: Enter the first name of the House Lantern Gearwright who drafted the sky-bridges.',
+    cipherHash: '35335e0f21518cdee5d4300c930d9edd55018b4e8b8f5b80aac2f1dffdfac6d9',
+  },
+  10: {
+    title: 'Clue #10: Sanctuary Root Tunnel',
+    loreEntry:
+      'Archival Log #10 from Marrakech Brass Souk: Ancient cedar roots trace secret passages beneath every sealed sanctuary.',
+    cipherPrompt: 'Riddle: Enter the first name of the House Verdant Root Digger.',
+    cipherHash: '38ee0c09102a76e86a1e890abad8de4bc1bc5e00d6cc25c8583ba49dabe46898',
+  },
+  11: {
+    title: 'Clue #11: Solar Vault Plate',
+    loreEntry:
+      'Archival Log #11 from Prague Astrolabe Tower: Etched golden armor lets its bearer stride safely past solar vault traps.',
+    cipherPrompt: 'Riddle: Enter the first name of the House Solis Vault Paladin.',
+    cipherHash: 'a14d7f233fc3bd8a32e095293690d1b95da65ffe7b1cde91381f6d781a70cfd3',
+  },
+  12: {
+    title: 'Clue #12: Chalk Arrow Passage',
+    loreEntry:
+      'Archival Log #12 from Samarkand Azure Dome: Faint chalk arrows on red stone reveal who sprinted through the doorway first.',
+    cipherPrompt: 'Riddle: Enter the first name of the House Anvil Torch Sprinter.',
+    cipherHash: '827db72c676ba9a2266008f3e4e851bfa68ef99ffd387ffb858c76ef0b823061',
+  },
+  13: {
+    title: 'Clue #13: Starlight Shelf',
+    loreEntry:
+      'Archival Log #13 from Alexandria Reef Library: Violet starlight threads between forgotten bookshelves to reveal invisible ink.',
+    cipherPrompt: 'Riddle: Enter the short name of the House Cairn Starlight Fox.',
+    cipherHash: 'deb5a0a43a2a671418070af1dd930aee62ebe35019aa3df45005b05d07f612d6',
+  },
+  14: {
+    title: 'Clue #14: Stormcloud Spyglass',
+    loreEntry:
+      'Archival Log #14 from Cairo & Nile Observatory: No storm bank can conceal a floating vault from an admiral’s brass spyglass.',
+    cipherPrompt: 'Riddle: Complete the House Lantern captain’s name on the Star Chart card: Captain ____.',
+    cipherHash: 'f982a403a9cc3da79c58036aba696a92e23d31b4e77307ed8e424b870e3ebf68',
+  },
+  15: {
+    title: 'Clue #15: Eastern Terrace Hymn',
+    loreEntry:
+      'Archival Log #15 from Parisian Catacombs: Sung only at first light to unlatch the eastern terrace hinges.',
+    cipherPrompt: 'Riddle: Complete the House Solis Writ title: Anthem of ____.',
+    cipherHash: 'a3b34947ecd3f035542766e489b608bdd9f7d10f824f40d6cf9b92ffafd2dd47',
+  },
+  16: {
+    title: 'Clue #16: Heartwood Chronology',
+    loreEntry:
+      'Archival Log #16 from Kyoto Bamboo Archive: Concentric growth rings preserve three centuries of expedition treaties.',
+    cipherPrompt: 'Riddle: Enter the first name of House Verdant’s Ancient Archivist.',
+    cipherHash: '30241b208ae995c90a98c61311439ce8cc849e5dfcfcc2c600d1328fe303340d',
+  },
+  17: {
+    title: 'Clue #17: Tumbler Resonance',
+    loreEntry:
+      'Archival Log #17 from Vienna Clockwork Opera: A single hammer strike rings the exact harmonic pitch of ancient vault tumblers.',
+    cipherPrompt: 'Riddle: Enter the first name of the House Anvil Forge Raider.',
+    cipherHash: '5f66704694938d7fae797d3f7d8cad6f59a321c7f64c4883f45ca7aa386e0dcd',
+  },
+  18: {
+    title: 'Clue #18: Altitude Compass',
+    loreEntry:
+      'Archival Log #18 from Andean Cloud Fortress: Airship navigators hum this ballad to steady magnetic needles above the clouds.',
+    cipherPrompt: 'Riddle: Complete the House Lantern Writ title: Ballad of Open ____.',
+    cipherHash: 'd8804f1207d2cf0cd5ed982dbcf74a91e34ff6769e9aea1b2dd4226abbafa43b',
+  },
+  19: {
+    title: 'Clue #19: True-Vault Needle',
+    loreEntry:
+      'Archival Log #19 from Venice Sunken Vault: Its brass needle ignores magnetic north and turns toward the nearest sealed treasure.',
+    cipherPrompt: 'Riddle: Complete the House Solis Relic name: Amber Sun-____.',
+    cipherHash: '607c897318d9513eb24e03828fe85393b9bc111c365657bca47ad93fe0231b67',
+  },
+  20: {
+    title: 'Clue #20: Returning Chorus',
+    loreEntry:
+      'Archival Log #20 from Reykjavik Aurora Spire: Wind and song echo through ancient branches whenever a lost clue returns home.',
+    cipherPrompt: 'Riddle: Complete the House Verdant Writ title: Chorus of the ____.',
+    cipherHash: '65180d15b86530d62489d3f3312925a3760370cc8ea2d033498c60d75afbdab3',
+  },
+  21: {
+    title: 'Clue #21: The 150-Member Charter',
+    loreEntry:
+      'Archival Log #21 from Petra Rose Treasury: Every guild follows four concentric social circles of 5, 15, 50, and 150 explorers.',
+    cipherPrompt: 'Riddle: Enter the surname of the anthropologist behind the 5/15/50/150 guild model.',
+    cipherHash: '9b7be29bdd29d7241214986d0ff08c186977389aaba55df10138d3f0415b8a9b',
+  },
+  22: {
+    title: 'Clue #22: Miniature Moons',
+    loreEntry:
+      'Archival Log #22 from London Meridian Crypt: Clockwork rings of orbiting moons project hidden vault coordinates onto parchment.',
+    cipherPrompt: 'Riddle: Complete the House Lantern Relic name: Pocket Cloud-____.',
+    cipherHash: '8f70246833f90a652bf776e3dbf265a0a981fb0627ed9c99df5ac4463e342aa2',
+  },
+  23: {
+    title: 'Clue #23: Mirror-Ink Ledger',
+    loreEntry:
+      'Archival Log #23 from Marrakech Brass Souk: Silver ink written backward can only be read beside an angled mirror and candle.',
+    cipherPrompt: 'Riddle: Enter the first name of House Cairn’s Cipher Whisperer.',
+    cipherHash: '5f8347d493a48b128fa71ab90e70270ba605939699c8d56280c7d085d9cb5829',
+  },
+  24: {
+    title: 'Clue #24: The Sealed Syllable',
+    loreEntry:
+      'Archival Log #24 from Prague Astrolabe Tower: Only one oracle remembers the closing word spoken when the 25 vaults were locked.',
+    cipherPrompt: 'Riddle: Enter the first name of the House Cairn Vault Oracle.',
+    cipherHash: 'de5a8d856da406fea0c02f285bd12a78c28df5c2ccd516bdf1d3ccd9e28e058b',
+  },
+  25: {
+    title: 'Clue #25: The Final Signet Impression',
+    loreEntry:
+      'Archival Log #25 from Samarkand Azure Dome: Five houses, five symbols, and one molten medium press every seal into the final vault.',
+    cipherPrompt: 'Riddle: Name the molten resource (costing 50 per Booster Pack) pressed beneath every Signet ring.',
+    cipherHash: '182e4497597fd1be1fba9c30f5453be3a47356ebb5f58fa2cf02b9733e0423d9',
+  },
+};
+
 export const CLUE_VAULTS_25: ClueVault[] = Array.from({ length: 25 }, (_, index) => {
   const num = index + 1;
   const house = HOUSES_LIST[index % 5];
@@ -729,7 +875,7 @@ export const CLUE_VAULTS_25: ClueVault[] = Array.from({ length: 25 }, (_, index)
       continent: 'Cairo & Nile Observatory',
       house: 'solis',
       cipherPrompt: 'Automatically awarded to every newly sworn Explorer.',
-      cipherCode: 'SOLIS',
+      cipherHash: '8f3d4d09d73c92522c24bb7aa9f22b09c74618df4396b6fc9dab6ab42cd7fe25',
       loreEntry:
         'Five centuries ago, five sibling archivists divided the Master Formula into 25 encrypted Clues scattered across continents.',
       rewardShards: 25,
@@ -744,7 +890,7 @@ export const CLUE_VAULTS_25: ClueVault[] = Array.from({ length: 25 }, (_, index)
       continent: 'Vienna Clockwork Opera',
       house: 'lumen',
       cipherPrompt: 'Solve the Co-op Astrolabe Cipher Dial in the Seal Chambers.',
-      cipherCode: 'ORBIT',
+      cipherHash: '46d27380af82d6d618e163346c67dd7bc617d40836551d082e0aa6582b8bc934',
       loreEntry:
         'When all four brass rings align to true zenith, the hidden map drawer beneath the opera stage springs open.',
       rewardShards: 40,
@@ -759,7 +905,7 @@ export const CLUE_VAULTS_25: ClueVault[] = Array.from({ length: 25 }, (_, index)
       continent: 'Kyoto Bamboo Archive',
       house: 'verdant',
       cipherPrompt: 'Connect the Alchemical Conduit Grid with teammates in Seal Chambers.',
-      cipherCode: 'BLOOM',
+      cipherHash: 'cf57d497cf7621aa1e223be8e0370e12b7f6b494c513524493883f70ecff4784',
       loreEntry:
         'Liquid emerald wax flows through bamboo channels only when every explorer turns their stone tile in harmony.',
       rewardShards: 40,
@@ -774,7 +920,7 @@ export const CLUE_VAULTS_25: ClueVault[] = Array.from({ length: 25 }, (_, index)
       continent: 'Parisian Catacombs',
       house: 'umbra',
       cipherPrompt: 'Decode the 5-glyph Starlight Cryptogram in the Seal Chambers.',
-      cipherCode: 'SOLIS',
+      cipherHash: '8f3d4d09d73c92522c24bb7aa9f22b09c74618df4396b6fc9dab6ab42cd7fe25',
       loreEntry:
         'Carved above the lantern niche: the first House name unlocked the door between starlight and sun.',
       rewardShards: 45,
@@ -789,7 +935,7 @@ export const CLUE_VAULTS_25: ClueVault[] = Array.from({ length: 25 }, (_, index)
       continent: 'Petra Rose Treasury',
       house: 'crimson',
       cipherPrompt: 'Win a Signet Card Duel (reach 20 Clues) against the Rival Archivist or another player.',
-      cipherCode: 'GRAPPLE',
+      cipherHash: 'bc5d67af738c041c07d9375c257ef2dbd5702c3fb9f9198d590a10a80591307d',
       loreEntry:
         'Only an archivist who can marshal 20 Clues in the Card Arena earns the Canyon Runner’s cipher key.',
       rewardShards: 50,
@@ -798,17 +944,15 @@ export const CLUE_VAULTS_25: ClueVault[] = Array.from({ length: 25 }, (_, index)
     };
   }
 
-  const cipherWords = ['LANTERN', 'ASTRA', 'VAULT', 'CAIRN', 'ANVIL', 'CANOPY', 'CIPHER', 'SOLIS', 'DUNBAR', 'CHRONICLE'];
-  const code = `${cipherWords[index % cipherWords.length]}-${num}`;
-
+  const riddle = CODE_RIDDLES[num];
   return {
     number: num,
-    title: `Clue #${String(num).padStart(2, '0')}: ${region.split(' ')[0]} Seal`,
+    title: riddle.title,
     continent: region,
     house,
-    cipherPrompt: `Enter Cipher Key "${code}" (found in ${HOUSE_META[house].name} card lore or traded via Guilds).`,
-    cipherCode: code,
-    loreEntry: `Archival Expedition Log #${num} from ${region}: ${HOUSE_META[house].name} uncovered an engraved plate bearing "${code}".`,
+    cipherPrompt: riddle.cipherPrompt,
+    cipherHash: riddle.cipherHash,
+    loreEntry: riddle.loreEntry,
     rewardShards: 20 + (num % 5) * 5,
     rewardCardId: CARD_CATALOG[index % CARD_CATALOG.length].id,
     unlockMethod: 'code',

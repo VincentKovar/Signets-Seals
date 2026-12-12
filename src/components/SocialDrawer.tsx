@@ -33,8 +33,8 @@ export const SocialDrawer: React.FC<SocialDrawerProps> = ({ open, onClose }) => 
   const acceptedFriends = friendships.filter((f) => f.status === 'accepted');
 
   const visibleMessages = chatMessages.filter((m) => {
-    if (channel === 'guild') return currentGuild && m.guildId === currentGuild.id;
-    return m.channel === channel;
+    if (channel === 'guild') return Boolean(currentGuild) && m.guildId === currentGuild?.id;
+    return !m.guildId && m.channel === channel;
   });
 
   const handleSend = async (e: React.FormEvent) => {
@@ -120,7 +120,11 @@ export const SocialDrawer: React.FC<SocialDrawerProps> = ({ open, onClose }) => 
           </div>
 
           <div className="flex-1 overflow-y-auto p-4 space-y-3">
-            {visibleMessages.length === 0 ? (
+            {channel === 'guild' && !currentGuild ? (
+              <p className="text-xs text-stone-500 text-center py-8">
+                Join or found a Dunbar Guild in the Guilds &amp; Directory tab to unlock your private Guild Hall channel.
+              </p>
+            ) : visibleMessages.length === 0 ? (
               <p className="text-xs text-stone-500 text-center py-8">
                 No messages in {channel} yet. Say hello to start the expedition!
               </p>
@@ -144,13 +148,17 @@ export const SocialDrawer: React.FC<SocialDrawerProps> = ({ open, onClose }) => 
               type="text"
               maxLength={280}
               value={draft}
+              disabled={channel === 'guild' && !currentGuild}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder={`Message ${channel}...`}
-              className="flex-1 px-3 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D1357A]"
+              placeholder={
+                channel === 'guild' && !currentGuild ? 'Join a guild to message Guild Hall...' : `Message ${channel}...`
+              }
+              className="flex-1 px-3 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D1357A] disabled:bg-stone-100"
             />
             <button
               type="submit"
-              className="p-2.5 bg-[#D1357A] hover:bg-[#B82867] text-white rounded-lg cursor-pointer"
+              disabled={channel === 'guild' && !currentGuild}
+              className="p-2.5 bg-[#D1357A] hover:bg-[#B82867] disabled:opacity-40 text-white rounded-lg cursor-pointer"
               aria-label="Send message"
             >
               <Send className="w-4 h-4" />

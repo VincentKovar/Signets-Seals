@@ -3,16 +3,15 @@ import { motion, AnimatePresence } from 'motion/react';
 import {
   Sparkles,
   Swords,
+  Shield,
   Droplets,
-  BookOpen,
   RotateCcw,
   Volume2,
   VolumeX,
   Music,
-  Layers,
-  Users,
   Trophy,
   KeyRound,
+  X,
 } from 'lucide-react';
 import {
   CARD_CATALOG,
@@ -21,9 +20,42 @@ import {
   RIVAL_BOT_DECK,
 } from '../data/inkboundCatalog';
 import { useGameSession } from '../context/GameSessionContext';
-import type { BoardGlimmer, CardDefinition, DuelMatchState, DuelPlayerState } from '../types/game';
+import type { BoardGlimmer, CardDefinition, DuelMatchState, DuelPlayerState, HouseId } from '../types/game';
 import { CardVisual } from './CardVisual';
+import { HouseSymbol } from './HouseSymbol';
 import { soundFx } from '../lib/soundFx';
+
+const HOUSE_RIVAL_DECKS: Record<HouseId, string[]> = {
+  crimson: RIVAL_BOT_DECK,
+  solis: [
+    'solis_falconer', 'solis_sentinel', 'solis_sentinel', 'solis_apprentice', 'solis_apprentice',
+    'solis_paladin', 'solis_canto_dawn', 'solis_canto_dawn', 'solis_relic_compass',
+    'lumen_courier', 'lumen_tinkerer', 'lumen_canto_chart',
+    'verdant_sprout', 'verdant_sprout', 'verdant_stag',
+    'crimson_scout', 'crimson_relic_grapple', 'umbra_scribe', 'umbra_moth', 'solis_relic_compass',
+  ],
+  lumen: [
+    'lumen_owl', 'lumen_courier', 'lumen_courier', 'lumen_tinkerer', 'lumen_tinkerer',
+    'lumen_admiral', 'lumen_canto_chart', 'lumen_canto_chart', 'lumen_relic_orrery',
+    'solis_apprentice', 'solis_sentinel', 'solis_relic_compass',
+    'verdant_sprout', 'verdant_badger', 'crimson_scout',
+    'umbra_scribe', 'umbra_moth', 'umbra_moth', 'umbra_canto_constellation', 'lumen_relic_orrery',
+  ],
+  verdant: [
+    'verdant_stag', 'verdant_sprout', 'verdant_sprout', 'verdant_badger', 'verdant_badger',
+    'verdant_dryad', 'verdant_canto_bloom', 'verdant_canto_bloom', 'verdant_relic_seed',
+    'solis_sentinel', 'solis_apprentice', 'solis_canto_dawn',
+    'lumen_courier', 'lumen_tinkerer', 'lumen_relic_orrery',
+    'crimson_acrobat', 'umbra_scribe', 'umbra_moth', 'verdant_relic_seed', 'solis_falconer',
+  ],
+  umbra: [
+    'umbra_fox', 'umbra_scribe', 'umbra_scribe', 'umbra_moth', 'umbra_moth',
+    'umbra_oracle', 'umbra_canto_constellation', 'umbra_canto_constellation', 'umbra_relic_prism',
+    'lumen_courier', 'lumen_tinkerer', 'lumen_canto_chart',
+    'solis_sentinel', 'solis_apprentice', 'verdant_sprout',
+    'crimson_scout', 'crimson_canto_strike', 'umbra_relic_prism', 'lumen_owl', 'solis_canto_dawn',
+  ],
+};
 
 function shuffle<T>(arr: T[]): T[] {
   const copy = [...arr];
@@ -38,13 +70,17 @@ function getCard(id: string): CardDefinition {
   return CARD_CATALOG.find((c) => c.id === id) || CARD_CATALOG[0];
 }
 
+function getEffectiveSingerCost(card: CardDefinition): number {
+  return card.keywords.includes('Resonance') ? Math.max(card.cost, 4) : card.cost;
+}
+
 function buildInitialPlayer(
   uid: string,
   name: string,
   house: DuelPlayerState['house'],
   deckIds: string[]
 ): DuelPlayerState {
-  const shuffled = shuffle(deckIds.length >= 10 ? deckIds : DEFAULT_STARTER_DECK);
+  const shuffled = shuffle(deckIds.length >= 20 ? deckIds : DEFAULT_STARTER_DECK);
   const hand = shuffled.slice(0, 5);
   const deck = shuffled.slice(5);
   return {
@@ -64,7 +100,14 @@ function buildInitialPlayer(
   };
 }
 
-function createBotMatch(playerUid: string, playerName: string, playerHouse: DuelPlayerState['house'], deckIds: string[]): DuelMatchState {
+function createBotMatch(
+  playerUid: string,
+  playerName: string,
+  playerHouse: DuelPlayerState['house'],
+  deckIds: string[],
+  rivalHouse: HouseId = 'crimson'
+): DuelMatchState {
+  const rivalMeta = HOUSE_META[rivalHouse];
   return {
     matchId: `bot_${Date.now()}`,
     mode: 'bot',
@@ -72,8 +115,8 @@ function createBotMatch(playerUid: string, playerName: string, playerHouse: Duel
     activeSeat: 'p1',
     winnerSeat: null,
     p1: buildInitialPlayer(playerUid, playerName, playerHouse, deckIds),
-    p2: buildInitialPlayer('bot_archivist', 'Rival Archivist', 'crimson', RIVAL_BOT_DECK),
-    logs: [{ id: 'init', text: 'Duel begun! First Explorer to 20 Clues unlocks Vault #05.' }],
+    p2: buildInitialPlayer('bot_archivist', `Rival ${rivalMeta.name}`, rivalHouse, HOUSE_RIVAL_DECKS[rivalHouse]),
+    logs: [{ id: 'init', text: `Duel begun vs Rival ${rivalMeta.name}! First Explorer to 20 Clues unlocks Vault #05.` }],
   };
 }
 
@@ -102,7 +145,7 @@ function grantClueShard(
   let shards = player.clueShards + amount;
   let lore = player.lore;
   let updated = { ...player };
-  if (shards >= 3) {
+  while (shards >= 3) {
     shards -= 3;
     lore += 2;
     updated = drawCards(updated, 1);
@@ -115,6 +158,224 @@ function grantClueShard(
   return { ...updated, clueShards: shards, lore };
 }
 
+function resolveCanto(
+  card: CardDefinition,
+  caster: DuelPlayerState,
+  opponent: DuelPlayerState,
+  logs: DuelMatchState['logs']
+): { caster: DuelPlayerState; opponent: DuelPlayerState } {
+  let nextCaster = { ...caster };
+  let nextOpp = { ...opponent };
+
+  if (card.cantoEffect === 'draw_2') {
+    nextCaster = drawCards(nextCaster, 2);
+  } else if (card.cantoEffect === 'lore_surge_2') {
+    nextCaster.lore += 2;
+    nextCaster = grantClueShard(nextCaster, 1, logs, nextCaster.name);
+  } else if (card.cantoEffect === 'heal_3_draw_1') {
+    nextCaster.board = nextCaster.board.map((g) => ({ ...g, damage: Math.max(0, g.damage - 3) }));
+    nextCaster = drawCards(nextCaster, 1);
+  } else if (card.cantoEffect === 'damage_3') {
+    const targetIdx = nextOpp.board.findIndex((g) => !g.warded);
+    if (targetIdx !== -1) {
+      const tgt = { ...nextOpp.board[targetIdx], damage: nextOpp.board[targetIdx].damage + 3 };
+      if (tgt.damage >= getCard(tgt.cardId).willpower) {
+        nextOpp.discard = [...nextOpp.discard, tgt.cardId];
+        nextOpp.board = nextOpp.board.filter((_, i) => i !== targetIdx);
+      } else {
+        nextOpp.board = nextOpp.board.map((g, i) => (i === targetIdx ? tgt : g));
+      }
+    }
+  } else if (card.cantoEffect === 'exert_enemy') {
+    const targetIdx = nextOpp.board.findIndex((g) => !g.warded && !g.exerted);
+    if (targetIdx !== -1) {
+      nextOpp.board = nextOpp.board.map((g, i) => (i === targetIdx ? { ...g, exerted: true } : g));
+    }
+    nextCaster.lore += 1;
+  }
+
+  logs.unshift({
+    id: `canto_${Date.now()}_${Math.random()}`,
+    text: `${nextCaster.name} invoked "${card.name}"!`,
+    house: nextCaster.house,
+  });
+  return { caster: nextCaster, opponent: nextOpp };
+}
+
+function applyOnPlayCard(
+  card: CardDefinition,
+  actor: DuelPlayerState,
+  opponent: DuelPlayerState,
+  logs: DuelMatchState['logs'],
+  shiftBase?: BoardGlimmer
+): { actor: DuelPlayerState; opponent: DuelPlayerState } {
+  let nextActor = { ...actor };
+  let nextOpp = { ...opponent };
+
+  if (card.archetype === 'glimmer') {
+    const newGlimmer: BoardGlimmer = {
+      instanceId: `g_${Date.now()}_${Math.random()}`,
+      cardId: card.id,
+      exerted: false,
+      dry: card.keywords.includes('Rush') || Boolean(shiftBase),
+      damage: 0,
+      strengthBonus: 0,
+      warded: card.keywords.includes('Ward'),
+    };
+    if (shiftBase) {
+      nextActor.board = nextActor.board.map((g) => (g.instanceId === shiftBase.instanceId ? newGlimmer : g));
+      logs.unshift({
+        id: `shift_${Date.now()}_${Math.random()}`,
+        text: `${nextActor.name} Cipher-Shifted ${card.name} onto ${getCard(shiftBase.cardId).name}!`,
+        house: nextActor.house,
+      });
+    } else {
+      nextActor.board = [...nextActor.board, newGlimmer];
+      logs.unshift({
+        id: `sum_${Date.now()}_${Math.random()}`,
+        text: `${nextActor.name} played ${card.name}.`,
+        house: nextActor.house,
+      });
+    }
+
+    if (card.id === 'verdant_sprout') {
+      nextActor.inkMax = Math.min(12, nextActor.inkMax + 1);
+    } else if (card.id === 'lumen_tinkerer' && nextActor.relicsInPlay.length > 0) {
+      nextActor = drawCards(nextActor, 1);
+    } else if (card.id === 'verdant_dryad') {
+      nextActor.board = nextActor.board.map((g) => ({ ...g, strengthBonus: g.strengthBonus + 1 }));
+    } else if (card.id === 'crimson_captain' && nextOpp.board.length > 0) {
+      let targetIdx = nextOpp.board.findIndex((g) => !g.warded);
+      if (targetIdx === -1) targetIdx = 0;
+      const tgt = { ...nextOpp.board[targetIdx], damage: nextOpp.board[targetIdx].damage + 2 };
+      if (tgt.damage >= getCard(tgt.cardId).willpower) {
+        nextOpp.discard = [...nextOpp.discard, tgt.cardId];
+        nextOpp.board = nextOpp.board.filter((_, i) => i !== targetIdx);
+      } else {
+        nextOpp.board = nextOpp.board.map((g, i) => (i === targetIdx ? tgt : g));
+      }
+    } else if (card.id === 'umbra_oracle') {
+      nextActor.lore += 2;
+      let exIdx = nextOpp.board.findIndex((g) => !g.exerted && !g.warded);
+      if (exIdx === -1) exIdx = nextOpp.board.findIndex((g) => !g.exerted);
+      if (exIdx !== -1) {
+        nextOpp.board = nextOpp.board.map((g, i) => (i === exIdx ? { ...g, exerted: true } : g));
+      }
+    } else if (card.id === 'lumen_admiral' && nextOpp.board.length > 0) {
+      let exIdx = nextOpp.board.findIndex((g) => !g.exerted && !g.warded);
+      if (exIdx === -1) exIdx = nextOpp.board.findIndex((g) => !g.exerted);
+      if (exIdx !== -1) {
+        nextOpp.board = nextOpp.board.map((g, i) => (i === exIdx ? { ...g, exerted: true } : g));
+      }
+    }
+  } else if (card.archetype === 'relic') {
+    nextActor.relicsInPlay = [...nextActor.relicsInPlay, card.id];
+    nextActor = grantClueShard(nextActor, 1, logs, nextActor.name);
+    if (card.id === 'solis_relic_compass') {
+      nextActor.inkAvailable += 1;
+    } else if (card.id === 'lumen_relic_orrery') {
+      nextActor = drawCards(nextActor, 1);
+    } else if (card.id === 'verdant_relic_seed') {
+      nextActor.inkMax = Math.min(12, nextActor.inkMax + 1);
+      // Restore 2 Willpower to most-damaged ally
+      let healIdx = -1;
+      let highestDamage = 0;
+      nextActor.board.forEach((g, idx) => {
+        if (g.damage > highestDamage) {
+          highestDamage = g.damage;
+          healIdx = idx;
+        }
+      });
+      if (healIdx !== -1) {
+        nextActor.board = nextActor.board.map((g, idx) =>
+          idx === healIdx ? { ...g, damage: Math.max(0, g.damage - 2) } : g
+        );
+      }
+    } else if (card.id === 'crimson_relic_grapple') {
+      nextActor.board = nextActor.board.map((g) => ({ ...g, strengthBonus: g.strengthBonus + 1 }));
+    } else if (card.id === 'umbra_relic_prism') {
+      nextActor.lore += 1;
+    }
+    logs.unshift({
+      id: `rel_${Date.now()}_${Math.random()}`,
+      text: `${nextActor.name} activated relic ${card.name}.`,
+      house: nextActor.house,
+    });
+  } else if (card.archetype === 'canto') {
+    nextActor.discard = [...nextActor.discard, card.id];
+    const res = resolveCanto(card, nextActor, nextOpp, logs);
+    nextActor = res.caster;
+    nextOpp = res.opponent;
+  }
+
+  return { actor: nextActor, opponent: nextOpp };
+}
+
+function resolveChallengeCombat(
+  attacker: BoardGlimmer,
+  target: BoardGlimmer,
+  actor: DuelPlayerState,
+  opponent: DuelPlayerState,
+  logs: DuelMatchState['logs']
+): { actor: DuelPlayerState; opponent: DuelPlayerState } {
+  const aCard = getCard(attacker.cardId);
+  const tCard = getCard(target.cardId);
+  const aStr = aCard.strength + attacker.strengthBonus;
+  const tStr = tCard.strength + target.strengthBonus;
+  const aTotalDmg = attacker.damage + tStr;
+  const tTotalDmg = target.damage + aStr;
+
+  let nextActor = { ...actor };
+  let nextOpp = { ...opponent };
+
+  if (aTotalDmg >= aCard.willpower) {
+    nextActor.board = nextActor.board.filter((g) => g.instanceId !== attacker.instanceId);
+    nextActor.discard = [...nextActor.discard, attacker.cardId];
+  } else {
+    nextActor.board = nextActor.board.map((g) =>
+      g.instanceId === attacker.instanceId ? { ...g, exerted: true, damage: aTotalDmg } : g
+    );
+  }
+
+  if (tTotalDmg >= tCard.willpower) {
+    nextOpp.board = nextOpp.board.filter((g) => g.instanceId !== target.instanceId);
+    nextOpp.discard = [...nextOpp.discard, target.cardId];
+    logs.unshift({
+      id: `ch_${Date.now()}_${Math.random()}`,
+      text: `${nextActor.name}'s ${aCard.name} banished ${tCard.name} in a challenge!`,
+      house: nextActor.house,
+    });
+  } else {
+    nextOpp.board = nextOpp.board.map((g) =>
+      g.instanceId === target.instanceId ? { ...g, damage: tTotalDmg } : g
+    );
+    logs.unshift({
+      id: `ch_${Date.now()}_${Math.random()}`,
+      text: `${nextActor.name}'s ${aCard.name} challenged ${tCard.name} for ${aStr} damage.`,
+      house: nextActor.house,
+    });
+  }
+
+  if (aCard.id === 'crimson_acrobat') {
+    nextActor = grantClueShard(nextActor, 1, logs, nextActor.name);
+  }
+
+  return { actor: nextActor, opponent: nextOpp };
+}
+
+function isCantoUsefulForBot(card: CardDefinition, bot: DuelPlayerState, player: DuelPlayerState): boolean {
+  if (card.cantoEffect === 'damage_3') {
+    return player.board.some((g) => !g.warded);
+  }
+  if (card.cantoEffect === 'exert_enemy') {
+    return player.board.some((g) => !g.warded && !g.exerted);
+  }
+  if (card.cantoEffect === 'heal_3_draw_1') {
+    return bot.board.some((g) => g.damage > 0) || bot.hand.length <= 2;
+  }
+  return true;
+}
+
 export const CardArena: React.FC = () => {
   const {
     profile,
@@ -124,17 +385,21 @@ export const CardArena: React.FC = () => {
     sendWsMessage,
     unlockClue,
     toggleDeckCard,
+    resetStarterDeck,
     notify,
     wsConnected,
   } = useGameSession();
 
   const [arenaTab, setArenaTab] = useState<'table' | 'deck' | 'lobby'>('table');
+  const [rivalHouse, setRivalHouse] = useState<HouseId>('crimson');
+  const [inspectedCard, setInspectedCard] = useState<CardDefinition | null>(null);
   const [match, setMatch] = useState<DuelMatchState>(() =>
     createBotMatch(
       profile?.uid || 'guest',
       profile?.displayName || 'Explorer',
       profile?.house || 'solis',
-      privateAccount?.activeDeck || DEFAULT_STARTER_DECK
+      privateAccount?.activeDeck || DEFAULT_STARTER_DECK,
+      'crimson'
     )
   );
   const [inkMode, setInkMode] = useState(false);
@@ -145,6 +410,7 @@ export const CardArena: React.FC = () => {
   const [localSeat, setLocalSeat] = useState<'p1' | 'p2'>('p1');
   const botTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clueAwardedRef = useRef(false);
+  const leftRoomIdsRef = useRef<Set<string>>(new Set());
 
   // Sync multiplayer state from WebSocket
   useEffect(() => {
@@ -212,7 +478,6 @@ export const CardArena: React.FC = () => {
       // 1. Ready bot board & replenish ink + draw 1
       bot.board = bot.board.map((g) => ({ ...g, exerted: false, dry: true, strengthBonus: 0 }));
       if (bot.inkMax < 10) {
-        // Ink an inkable card if possible
         const inkIdx = bot.hand.findIndex((id) => getCard(id).inkable);
         if (inkIdx !== -1 && !bot.inkedThisTurn) {
           bot.hand = bot.hand.filter((_, i) => i !== inkIdx);
@@ -223,97 +488,91 @@ export const CardArena: React.FC = () => {
       bot.inkAvailable = bot.inkMax;
       bot = drawCards(bot, 1);
 
-      // 2. Play affordable cards from hand
-      for (let pass = 0; pass < 2; pass++) {
+      // 2. Invoke a Writ free via an eligible singer if useful, then play affordable cards
+      const cantoIdx = bot.hand.findIndex((id) => {
+        const c = getCard(id);
+        if (c.archetype !== 'canto' || !isCantoUsefulForBot(c, bot, player)) return false;
+        return bot.board.some((g) => g.dry && !g.exerted && getEffectiveSingerCost(getCard(g.cardId)) >= c.cost);
+      });
+      if (cantoIdx !== -1) {
+        const cantoId = bot.hand[cantoIdx];
+        const canto = getCard(cantoId);
+        const singerIdx = bot.board.findIndex(
+          (g) => g.dry && !g.exerted && getEffectiveSingerCost(getCard(g.cardId)) >= canto.cost
+        );
+        if (singerIdx !== -1) {
+          bot.hand = bot.hand.filter((_, i) => i !== cantoIdx);
+          bot.discard = [...bot.discard, cantoId];
+          bot.board = bot.board.map((g, i) => (i === singerIdx ? { ...g, exerted: true } : g));
+          const res = resolveCanto(canto, bot, player, logs);
+          bot = res.caster;
+          player = res.opponent;
+        }
+      }
+
+      for (let pass = 0; pass < 3; pass++) {
         const playableIdx = bot.hand.findIndex((id) => {
           const c = getCard(id);
-          return c.cost <= bot.inkAvailable && c.archetype !== 'canto';
+          if (c.archetype === 'canto' && !isCantoUsefulForBot(c, bot, player)) return false;
+          const shiftBase = c.keywords.includes('Cipher-Shift')
+            ? bot.board.find((g) => getCard(g.cardId).house === c.house)
+            : undefined;
+          const needed = shiftBase && c.shiftCost !== undefined ? c.shiftCost : c.cost;
+          return needed <= bot.inkAvailable;
         });
         if (playableIdx === -1) break;
         const cardId = bot.hand[playableIdx];
         const card = getCard(cardId);
+        const shiftBase = card.keywords.includes('Cipher-Shift')
+          ? bot.board.find((g) => getCard(g.cardId).house === card.house)
+          : undefined;
+        const needed = shiftBase && card.shiftCost !== undefined ? card.shiftCost : card.cost;
         bot.hand = bot.hand.filter((_, i) => i !== playableIdx);
-        bot.inkAvailable -= card.cost;
-
-        if (card.archetype === 'glimmer') {
-          bot.board = [
-            ...bot.board,
-            {
-              instanceId: `bot_g_${Date.now()}_${Math.random()}`,
-              cardId,
-              exerted: false,
-              dry: card.keywords.includes('Rush'),
-              damage: 0,
-              strengthBonus: 0,
-              warded: card.keywords.includes('Ward'),
-            },
-          ];
-          logs.unshift({ id: `bl_${Date.now()}_${Math.random()}`, text: `Rival Archivist summoned ${card.name}.`, house: bot.house });
-        } else if (card.archetype === 'relic') {
-          bot.relicsInPlay = [...bot.relicsInPlay, cardId];
-          bot = grantClueShard(bot, 1, logs, 'Rival Archivist');
-          logs.unshift({ id: `br_${Date.now()}_${Math.random()}`, text: `Rival Archivist placed relic ${card.name}.`, house: bot.house });
-        }
+        bot.inkAvailable -= needed;
+        const res = applyOnPlayCard(card, bot, player, logs, shiftBase);
+        bot = res.actor;
+        player = res.opponent;
       }
 
-      // 3. Quest or challenge with dry glimmers
-      const sentinels = player.board.filter((g) => g.exerted && getCard(g.cardId).keywords.includes('Sentinel'));
-      const exertedTargets = sentinels.length > 0 ? sentinels : player.board.filter((g) => g.exerted);
+      // 3. Challenge or Quest with ready dry glimmers
+      const readyIds = bot.board.filter((g) => g.dry && !g.exerted).map((g) => g.instanceId);
+      for (const instanceId of readyIds) {
+        const attacker = bot.board.find((g) => g.instanceId === instanceId);
+        if (!attacker || !attacker.dry || attacker.exerted) continue;
+        const card = getCard(attacker.cardId);
+        const aStr = card.strength + attacker.strengthBonus;
 
-      const nextBotBoard: BoardGlimmer[] = [];
-      for (const g of bot.board) {
-        if (!g.dry || g.exerted) {
-          nextBotBoard.push(g);
-          continue;
-        }
-        const card = getCard(g.cardId);
+        const sentinels = player.board.filter((g) => g.exerted && getCard(g.cardId).keywords.includes('Sentinel'));
+        const exertedTargets = sentinels.length > 0 ? sentinels : player.board.filter((g) => g.exerted);
+
         const target = exertedTargets.find((t) => {
           const tc = getCard(t.cardId);
           const evasiveOk = !tc.keywords.includes('Evasive') || card.keywords.includes('Evasive');
-          return evasiveOk && card.strength >= tc.willpower - t.damage;
+          return evasiveOk && aStr >= tc.willpower - t.damage;
         });
 
-        if (target && card.strength >= 2) {
-          // Challenge!
-          const tc = getCard(target.cardId);
-          target.damage += card.strength;
-          const survivingDamage = g.damage + tc.strength;
-          logs.unshift({
-            id: `bc_${Date.now()}_${Math.random()}`,
-            text: `Rival's ${card.name} challenged ${tc.name}!`,
-            house: bot.house,
-          });
-          if (survivingDamage < card.willpower) {
-            nextBotBoard.push({ ...g, exerted: true, damage: survivingDamage });
-          } else {
-            bot.discard = [...bot.discard, g.cardId];
-          }
+        if (target && aStr >= 2) {
+          const combatRes = resolveChallengeCombat(attacker, target, bot, player, logs);
+          bot = combatRes.actor;
+          player = combatRes.opponent;
         } else {
-          // Quest!
-          bot.lore += card.loreValue;
-          if (card.keywords.includes('Clue-Lock')) {
-            bot = grantClueShard(bot, 1, logs, 'Rival Archivist');
-          }
+          const bonusLore = card.id === 'solis_paladin' && bot.clueShards >= 2 ? 1 : 0;
+          const totalLore = card.loreValue + bonusLore;
+          bot = {
+            ...bot,
+            lore: bot.lore + totalLore,
+            board: bot.board.map((g) => (g.instanceId === attacker.instanceId ? { ...g, exerted: true } : g)),
+          };
           logs.unshift({
             id: `bq_${Date.now()}_${Math.random()}`,
-            text: `Rival's ${card.name} quested for +${card.loreValue} Clues.`,
+            text: `${bot.name}'s ${card.name} quested for +${totalLore} Clues.`,
             house: bot.house,
           });
-          nextBotBoard.push({ ...g, exerted: true });
+          if (card.keywords.includes('Clue-Lock') && card.id !== 'crimson_acrobat') {
+            bot = grantClueShard(bot, 1, logs, bot.name);
+          }
         }
       }
-      bot.board = nextBotBoard;
-      // Remove banished player glimmers
-      const survivingPlayerBoard: BoardGlimmer[] = [];
-      for (const pg of player.board) {
-        const pc = getCard(pg.cardId);
-        if (pg.damage >= pc.willpower) {
-          player.discard = [...player.discard, pg.cardId];
-        } else {
-          survivingPlayerBoard.push(pg);
-        }
-      }
-      player.board = survivingPlayerBoard;
 
       // 4. Pass turn back to p1: ready player's board, ink, draw 1
       player.board = player.board.map((g) => ({ ...g, exerted: false, dry: true, strengthBonus: 0 }));
@@ -341,8 +600,12 @@ export const CardArena: React.FC = () => {
     };
   }, [match]);
 
-  const handleRestartBot = () => {
+  const startSoloMatch = (targetRivalHouse: HouseId = rivalHouse) => {
     if (botTimerRef.current) clearTimeout(botTimerRef.current);
+    if (activeMpRoomId) {
+      leftRoomIdsRef.current.add(activeMpRoomId);
+      sendWsMessage({ type: 'duel:leave', roomId: activeMpRoomId });
+    }
     clueAwardedRef.current = false;
     setActiveMpRoomId(null);
     setLocalSeat('p1');
@@ -354,11 +617,14 @@ export const CardArena: React.FC = () => {
         myUid,
         profile?.displayName || 'Explorer',
         profile?.house || 'solis',
-        privateAccount?.activeDeck || DEFAULT_STARTER_DECK
+        privateAccount?.activeDeck || DEFAULT_STARTER_DECK,
+        targetRivalHouse
       )
     );
     soundFx.playCardSnap();
   };
+
+  const handleRestartBot = () => startSoloMatch(rivalHouse);
 
   const handleHandCardClick = (handIndex: number) => {
     if (!isMyTurn) return;
@@ -417,116 +683,16 @@ export const CardArena: React.FC = () => {
     }
 
     setSingingCantoIndex(null);
-    let nextMe: DuelPlayerState = {
+    const nextMeStart: DuelPlayerState = {
       ...me,
       hand: me.hand.filter((_, i) => i !== handIndex),
       inkAvailable: me.inkAvailable - effectiveCost,
     };
-    let nextOpp = { ...opp };
-
-    if (card.archetype === 'glimmer') {
-      const newGlimmer: BoardGlimmer = {
-        instanceId: `g_${Date.now()}_${Math.random()}`,
-        cardId,
-        exerted: false,
-        dry: card.keywords.includes('Rush') || Boolean(shiftBase),
-        damage: 0,
-        strengthBonus: 0,
-        warded: card.keywords.includes('Ward'),
-      };
-      if (shiftBase) {
-        nextMe.board = nextMe.board.map((g) => (g.instanceId === shiftBase.instanceId ? newGlimmer : g));
-        logs.unshift({
-          id: `shift_${Date.now()}`,
-          text: `${me.name} Cipher-Shifted ${card.name} onto ${getCard(shiftBase.cardId).name}!`,
-          house: me.house,
-        });
-      } else {
-        nextMe.board = [...nextMe.board, newGlimmer];
-        logs.unshift({ id: `sum_${Date.now()}`, text: `${me.name} played ${card.name}.`, house: me.house });
-      }
-
-      // On-play triggers
-      if (card.id === 'verdant_sprout') {
-        nextMe.inkMax = Math.min(12, nextMe.inkMax + 1);
-      } else if (card.id === 'lumen_tinkerer' && nextMe.relicsInPlay.length > 0) {
-        nextMe = drawCards(nextMe, 1);
-      } else if (card.id === 'verdant_dryad') {
-        nextMe.board = nextMe.board.map((g) => ({ ...g, strengthBonus: g.strengthBonus + 1 }));
-      } else if (card.id === 'crimson_captain' && nextOpp.board.length > 0) {
-        const target = nextOpp.board[0];
-        target.damage += 2;
-        if (target.damage >= getCard(target.cardId).willpower) {
-          nextOpp.discard = [...nextOpp.discard, target.cardId];
-          nextOpp.board = nextOpp.board.slice(1);
-        }
-      } else if (card.id === 'umbra_oracle') {
-        nextMe.lore += 2;
-        if (nextOpp.board.length > 0) nextOpp.board[0].exerted = true;
-      } else if (card.id === 'lumen_admiral' && nextOpp.board.length > 0) {
-        nextOpp.board[0].exerted = true;
-      }
-    } else if (card.archetype === 'relic') {
-      nextMe.relicsInPlay = [...nextMe.relicsInPlay, cardId];
-      nextMe = grantClueShard(nextMe, 1, logs, me.name);
-      if (card.id === 'solis_relic_compass') nextMe.inkAvailable += 1;
-      if (card.id === 'lumen_relic_orrery') nextMe = drawCards(nextMe, 1);
-      if (card.id === 'verdant_relic_seed') nextMe.inkMax = Math.min(12, nextMe.inkMax + 1);
-      if (card.id === 'crimson_relic_grapple') {
-        nextMe.board = nextMe.board.map((g) => ({ ...g, strengthBonus: g.strengthBonus + 1 }));
-      }
-      if (card.id === 'umbra_relic_prism') nextMe.lore += 1;
-      logs.unshift({ id: `rel_${Date.now()}`, text: `${me.name} activated relic ${card.name}.`, house: me.house });
-    } else if (card.archetype === 'canto') {
-      nextMe.discard = [...nextMe.discard, cardId];
-      const result = resolveCanto(card, nextMe, nextOpp, logs);
-      nextMe = result.caster;
-      nextOpp = result.opponent;
-    }
+    const res = applyOnPlayCard(card, nextMeStart, opp, logs, shiftBase);
 
     soundFx.playCardSnap();
-    commitMatch({ ...match, [mySeat]: nextMe, [oppSeat]: nextOpp, logs: logs.slice(0, 14) });
+    commitMatch({ ...match, [mySeat]: res.actor, [oppSeat]: res.opponent, logs: logs.slice(0, 14) });
   };
-
-  function resolveCanto(
-    card: CardDefinition,
-    caster: DuelPlayerState,
-    opponent: DuelPlayerState,
-    logs: DuelMatchState['logs']
-  ) {
-    let nextCaster = { ...caster };
-    let nextOpp = { ...opponent };
-
-    if (card.cantoEffect === 'draw_2') {
-      nextCaster = drawCards(nextCaster, 2);
-    } else if (card.cantoEffect === 'lore_surge_2') {
-      nextCaster.lore += 2;
-      nextCaster = grantClueShard(nextCaster, 1, logs, nextCaster.name);
-    } else if (card.cantoEffect === 'heal_3_draw_1') {
-      nextCaster.board = nextCaster.board.map((g) => ({ ...g, damage: Math.max(0, g.damage - 3) }));
-      nextCaster = drawCards(nextCaster, 1);
-    } else if (card.cantoEffect === 'damage_3') {
-      const targetIdx = nextOpp.board.findIndex((g) => !g.warded);
-      if (targetIdx !== -1) {
-        const tgt = { ...nextOpp.board[targetIdx], damage: nextOpp.board[targetIdx].damage + 3 };
-        if (tgt.damage >= getCard(tgt.cardId).willpower) {
-          nextOpp.discard = [...nextOpp.discard, tgt.cardId];
-          nextOpp.board = nextOpp.board.filter((_, i) => i !== targetIdx);
-        } else {
-          nextOpp.board = nextOpp.board.map((g, i) => (i === targetIdx ? tgt : g));
-        }
-      }
-    } else if (card.cantoEffect === 'exert_enemy') {
-      const targetIdx = nextOpp.board.findIndex((g) => !g.warded && !g.exerted);
-      if (targetIdx !== -1) {
-        nextOpp.board = nextOpp.board.map((g, i) => (i === targetIdx ? { ...g, exerted: true } : g));
-      }
-      nextCaster.lore += 1;
-    }
-
-    logs.unshift({ id: `canto_${Date.now()}`, text: `${nextCaster.name} invoked "${card.name}"!`, house: nextCaster.house });
-    return { caster: nextCaster, opponent: nextOpp };
-  }
 
   const handleBoardGlimmerClick = (g: BoardGlimmer) => {
     if (!isMyTurn) return;
@@ -536,7 +702,7 @@ export const CardArena: React.FC = () => {
       const cantoId = me.hand[singingCantoIndex];
       const canto = getCard(cantoId);
       const singer = getCard(g.cardId);
-      const effectiveCost = singer.keywords.includes('Resonance') ? Math.max(singer.cost, 4) : singer.cost;
+      const effectiveCost = getEffectiveSingerCost(singer);
       if (!g.dry || g.exerted || effectiveCost < canto.cost) {
         notify('Select a ready Imprint with high enough cost to invoke this Writ.');
         return;
@@ -593,7 +759,7 @@ export const CardArena: React.FC = () => {
       text: `${me.name}'s ${card.name} quested for +${totalLore} Clues.`,
       house: me.house,
     });
-    if (card.keywords.includes('Clue-Lock')) {
+    if (card.keywords.includes('Clue-Lock') && card.id !== 'crimson_acrobat') {
       nextMe = grantClueShard(nextMe, 1, logs, me.name);
     }
     setSelectedAttackerId(null);
@@ -623,47 +789,11 @@ export const CardArena: React.FC = () => {
     }
 
     const logs = [...match.logs];
-    const aTotalDmg = attacker.damage + tCard.strength;
-    const tTotalDmg = target.damage + aCard.strength + attacker.strengthBonus;
-
-    let nextMe: DuelPlayerState = { ...me };
-    let nextOpp: DuelPlayerState = { ...opp };
-
-    if (aTotalDmg >= aCard.willpower) {
-      nextMe.board = nextMe.board.filter((g) => g.instanceId !== attacker.instanceId);
-      nextMe.discard = [...nextMe.discard, attacker.cardId];
-    } else {
-      nextMe.board = nextMe.board.map((g) =>
-        g.instanceId === attacker.instanceId ? { ...g, exerted: true, damage: aTotalDmg } : g
-      );
-    }
-
-    if (tTotalDmg >= tCard.willpower) {
-      nextOpp.board = nextOpp.board.filter((g) => g.instanceId !== target.instanceId);
-      nextOpp.discard = [...nextOpp.discard, target.cardId];
-      logs.unshift({
-        id: `ch_${Date.now()}`,
-        text: `${aCard.name} banished ${tCard.name} in a challenge!`,
-        house: me.house,
-      });
-    } else {
-      nextOpp.board = nextOpp.board.map((g) =>
-        g.instanceId === target.instanceId ? { ...g, damage: tTotalDmg } : g
-      );
-      logs.unshift({
-        id: `ch_${Date.now()}`,
-        text: `${aCard.name} challenged ${tCard.name} for ${aCard.strength + attacker.strengthBonus} damage.`,
-        house: me.house,
-      });
-    }
-
-    if (aCard.keywords.includes('Clue-Lock')) {
-      nextMe = grantClueShard(nextMe, 1, logs, me.name);
-    }
+    const res = resolveChallengeCombat(attacker, target, me, opp, logs);
 
     setSelectedAttackerId(null);
     soundFx.playChallengeClash();
-    commitMatch({ ...match, [mySeat]: nextMe, [oppSeat]: nextOpp, logs: logs.slice(0, 14) });
+    commitMatch({ ...match, [mySeat]: res.actor, [oppSeat]: res.opponent, logs: logs.slice(0, 14) });
   };
 
   const handleEndTurn = () => {
@@ -700,10 +830,15 @@ export const CardArena: React.FC = () => {
       notify('Connecting to multiplayer server...');
       return;
     }
+    if (activeMpRoomId) {
+      sendWsMessage({ type: 'duel:leave', roomId: activeMpRoomId });
+    }
+    const hostName = profile?.displayName || 'Explorer';
+    const hostHouse = profile?.house || 'solis';
     const fresh = createBotMatch(
       myUid,
-      profile?.displayName || 'Explorer',
-      profile?.house || 'solis',
+      hostName,
+      hostHouse,
       privateAccount?.activeDeck || DEFAULT_STARTER_DECK
     );
     fresh.mode = 'multiplayer';
@@ -711,32 +846,51 @@ export const CardArena: React.FC = () => {
     fresh.logs = [{ id: 'mp_init', text: 'Multiplayer Arena table opened! Waiting for challenger.' }];
     setLocalSeat('p1');
     clueAwardedRef.current = false;
+    setMatch(fresh);
     sendWsMessage({
       type: 'duel:create',
-      hostName: profile?.displayName || 'Explorer',
-      hostHouse: profile?.house || 'solis',
+      hostName,
+      hostHouse,
       initialState: fresh,
     });
     setArenaTab('table');
     notify('Multiplayer duel table created!');
   };
 
-  // Capture roomId when duel:joined arrives
+  // Capture roomId only from rooms created/joined by this client and not already left
   useEffect(() => {
-    if (activeDuelPayload?.roomId) {
-      setActiveMpRoomId(activeDuelPayload.roomId);
-    }
+    if (!activeDuelPayload?.roomId) return;
+    if (leftRoomIdsRef.current.has(activeDuelPayload.roomId)) return;
+    setActiveMpRoomId(activeDuelPayload.roomId);
   }, [activeDuelPayload]);
 
   const handleJoinMpTable = (roomId: string) => {
+    if (!wsConnected) {
+      notify('Connecting to multiplayer server...');
+      return;
+    }
+    if (activeMpRoomId && activeMpRoomId !== roomId) {
+      leftRoomIdsRef.current.add(activeMpRoomId);
+      sendWsMessage({ type: 'duel:leave', roomId: activeMpRoomId });
+    }
+    leftRoomIdsRef.current.delete(roomId);
+    const guestName = profile?.displayName || 'Challenger';
+    const guestHouse = profile?.house || 'lumen';
+    const guestPlayer = buildInitialPlayer(
+      myUid,
+      guestName,
+      guestHouse,
+      privateAccount?.activeDeck || DEFAULT_STARTER_DECK
+    );
     setLocalSeat('p2');
     setActiveMpRoomId(roomId);
     clueAwardedRef.current = false;
     sendWsMessage({
       type: 'duel:join',
       roomId,
-      guestName: profile?.displayName || 'Challenger',
-      guestHouse: profile?.house || 'lumen',
+      guestName,
+      guestHouse,
+      guestPlayer,
     });
     setArenaTab('table');
     notify('Joined multiplayer duel table!');
@@ -858,11 +1012,33 @@ export const CardArena: React.FC = () => {
             <div>
               <h3 className="text-lg font-bold text-stone-900">Customize Your Chronicle Deck</h3>
               <p className="text-sm text-stone-600">
-                Click any owned card below to add or remove copies (target 20–24 cards, max 3 of a kind).
+                Use the card or +/- controls to build a 20–24 card deck (max 3 of a kind).
               </p>
             </div>
-            <div className="font-mono-nums text-sm font-semibold text-stone-800">
-              Active Deck: {deckIds.length} cards
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="text-right">
+                <div className="font-mono-nums text-sm font-semibold text-stone-800">
+                  Active Deck: {deckIds.length} / 24 cards
+                </div>
+                <div
+                  className={`text-xs font-medium ${
+                    deckIds.length >= 20 ? 'text-emerald-700' : 'text-amber-700'
+                  }`}
+                >
+                  {deckIds.length >= 20
+                    ? 'Ready for Arena & Multiplayer'
+                    : `Need ${20 - deckIds.length} more card${20 - deckIds.length === 1 ? '' : 's'} (Starter Deck used below 20)`}
+                </div>
+              </div>
+              {privateAccount && (
+                <button
+                  type="button"
+                  onClick={resetStarterDeck}
+                  className="px-3 py-1.5 text-xs font-semibold bg-pink-50 border border-pink-200 text-[#9D1D58] rounded-lg hover:bg-pink-100 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" /> Reset Starter Deck
+                </button>
+              )}
             </div>
           </div>
 
@@ -870,6 +1046,7 @@ export const CardArena: React.FC = () => {
             {CARD_CATALOG.map((card) => {
               const owned = privateAccount ? privateAccount.cardCounts[card.id] || 0 : 1;
               const inDeck = deckIds.filter((id) => id === card.id).length;
+              const maxAllowed = Math.min(3, owned);
               return (
                 <div key={card.id} className={`flex flex-col h-full ${owned === 0 ? 'opacity-45' : ''}`}>
                   <div className="flex-1 flex">
@@ -877,6 +1054,7 @@ export const CardArena: React.FC = () => {
                       card={card}
                       countBadge={owned}
                       selected={inDeck > 0}
+                      onInspect={() => setInspectedCard(card)}
                       onClick={
                         privateAccount && owned > 0
                           ? () => toggleDeckCard(card.id)
@@ -884,8 +1062,32 @@ export const CardArena: React.FC = () => {
                       }
                     />
                   </div>
-                  <div className="mt-1.5 text-center text-xs font-mono-nums text-stone-600 shrink-0">
-                    In Deck: {inDeck} / {Math.min(3, owned)}
+                  <div className="mt-1.5 flex items-center justify-center gap-2 text-xs font-mono-nums text-stone-700 shrink-0">
+                    {privateAccount && owned > 0 && (
+                      <button
+                        type="button"
+                        disabled={inDeck === 0}
+                        onClick={() => toggleDeckCard(card.id, 'remove')}
+                        aria-label={`Remove one ${card.name}`}
+                        className="w-6 h-6 rounded border border-stone-300 bg-white hover:bg-stone-100 disabled:opacity-35 font-bold cursor-pointer"
+                      >
+                        -
+                      </button>
+                    )}
+                    <span>
+                      In Deck: {inDeck} / {maxAllowed}
+                    </span>
+                    {privateAccount && owned > 0 && (
+                      <button
+                        type="button"
+                        disabled={inDeck >= maxAllowed || deckIds.length >= 24}
+                        onClick={() => toggleDeckCard(card.id, 'add')}
+                        aria-label={`Add one ${card.name}`}
+                        className="w-6 h-6 rounded border border-stone-300 bg-white hover:bg-stone-100 disabled:opacity-35 font-bold cursor-pointer"
+                      >
+                        +
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -912,7 +1114,25 @@ export const CardArena: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              {match.mode === 'bot' && (
+                <select
+                  aria-label="Rival Archivist House"
+                  value={rivalHouse}
+                  onChange={(e) => {
+                    const nextHouse = e.target.value as HouseId;
+                    setRivalHouse(nextHouse);
+                    startSoloMatch(nextHouse);
+                  }}
+                  className="text-xs bg-emerald-950/75 border border-emerald-600/60 text-emerald-100 px-2.5 py-1.5 rounded-lg cursor-pointer"
+                >
+                  {(Object.keys(HOUSE_META) as HouseId[]).map((hId) => (
+                    <option key={hId} value={hId} className="bg-stone-900 text-white">
+                      Vs {HOUSE_META[hId].name}
+                    </option>
+                  ))}
+                </select>
+              )}
               <div className="text-xs font-mono-nums bg-emerald-950/60 border border-emerald-600/60 px-3 py-1.5 rounded-lg">
                 Turn {match.turnNumber} · {isMyTurn ? 'Your Turn' : `${opp.name} Acting`}
               </div>
@@ -922,15 +1142,30 @@ export const CardArena: React.FC = () => {
                 className="flex items-center gap-1.5 px-3 py-1.5 bg-[#D1357A] hover:bg-[#B82867] text-white rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                New Solo Match
+                {match.mode === 'multiplayer' ? 'Leave to Solo' : 'New Solo Match'}
               </button>
             </div>
           </div>
 
           {/* Opponent Board Zone */}
           <div className="py-4 min-h-[168px] border-b border-emerald-800/50">
-            <div className="text-[11px] font-mono-nums text-emerald-200/80 mb-2 flex items-center justify-between">
-              <span>{opp.name}’s Expedition Board ({opp.board.length} Imprints · {opp.relicsInPlay.length} Relics)</span>
+            <div className="text-[11px] font-mono-nums text-emerald-200/80 mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span>{opp.name}’s Expedition Board ({opp.board.length} Imprints · {opp.relicsInPlay.length} Relics)</span>
+                {opp.relicsInPlay.map((rId, idx) => {
+                  const rCard = getCard(rId);
+                  return (
+                    <button
+                      key={`${rId}_${idx}`}
+                      type="button"
+                      onClick={() => setInspectedCard(rCard)}
+                      className="px-2 py-0.5 rounded bg-emerald-950/75 hover:bg-emerald-900 border border-amber-400/40 text-amber-200 text-[10px] font-medium cursor-pointer"
+                    >
+                      {rCard.name}
+                    </button>
+                  );
+                })}
+              </div>
               {selectedAttackerId && (
                 <span className="text-amber-300 font-semibold">
                   Click an exerted opposing Imprint to Challenge!
@@ -953,7 +1188,9 @@ export const CardArena: React.FC = () => {
                       compact
                       exerted={g.exerted}
                       damage={g.damage}
+                      strengthBonus={g.strengthBonus}
                       playable={Boolean(selectedAttackerId && g.exerted)}
+                      onInspect={() => setInspectedCard(card)}
                       onClick={() => handleChallengeTarget(g)}
                     />
                   );
@@ -995,9 +1232,24 @@ export const CardArena: React.FC = () => {
           {/* Player Board Zone */}
           <div className="py-4 min-h-[176px] border-b border-emerald-800/50">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <span className="text-[11px] font-mono-nums text-emerald-200/80">
-                Your Board ({me.board.length} Imprints · {me.relicsInPlay.length} Relics)
-              </span>
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono-nums text-emerald-200/80">
+                <span>
+                  Your Board ({me.board.length} Imprints · {me.relicsInPlay.length} Relics)
+                </span>
+                {me.relicsInPlay.map((rId, idx) => {
+                  const rCard = getCard(rId);
+                  return (
+                    <button
+                      key={`${rId}_${idx}`}
+                      type="button"
+                      onClick={() => setInspectedCard(rCard)}
+                      className="px-2 py-0.5 rounded bg-emerald-950/75 hover:bg-emerald-900 border border-amber-400/40 text-amber-200 text-[10px] font-medium cursor-pointer"
+                    >
+                      {rCard.name}
+                    </button>
+                  );
+                })}
+              </div>
               {selectedAttackerId && (
                 <div className="flex items-center gap-2">
                   <button
@@ -1021,7 +1273,7 @@ export const CardArena: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-pink-200 flex items-center gap-1">
                     <Music className="w-3.5 h-3.5" />
-                    Select a ready Imprint to Invoke Writ free!
+                    Select a glowing Imprint to Invoke Writ free!
                   </span>
                   <button
                     type="button"
@@ -1042,7 +1294,12 @@ export const CardArena: React.FC = () => {
               <div className="flex flex-wrap gap-3">
                 {me.board.map((g) => {
                   const card = getCard(g.cardId);
-                  const canAct = isMyTurn && g.dry && !g.exerted;
+                  const cantoCost = singingCantoIndex !== null ? getCard(me.hand[singingCantoIndex]).cost : null;
+                  const canAct =
+                    isMyTurn &&
+                    g.dry &&
+                    !g.exerted &&
+                    (cantoCost === null || getEffectiveSingerCost(card) >= cantoCost);
                   return (
                     <div key={g.instanceId} className="relative">
                       <CardVisual
@@ -1053,6 +1310,7 @@ export const CardArena: React.FC = () => {
                         strengthBonus={g.strengthBonus}
                         playable={canAct}
                         selected={selectedAttackerId === g.instanceId}
+                        onInspect={() => setInspectedCard(card)}
                         onClick={() => handleBoardGlimmerClick(g)}
                       />
                       <div className="mt-1 h-4 text-center text-[10px] font-mono-nums text-emerald-200">
@@ -1122,6 +1380,7 @@ export const CardArena: React.FC = () => {
                     compact
                     playable={canInk || canPlay}
                     selected={singingCantoIndex === idx}
+                    onInspect={() => setInspectedCard(card)}
                     onClick={() => handleHandCardClick(idx)}
                   />
                 );
@@ -1168,6 +1427,101 @@ export const CardArena: React.FC = () => {
           </AnimatePresence>
         </div>
       )}
+
+      {/* Card Detail Inspector Modal */}
+      <AnimatePresence>
+        {inspectedCard && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setInspectedCard(null)}
+            className="fixed inset-0 bg-stone-950/70 backdrop-blur-xs flex items-center justify-center p-4 z-50"
+          >
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="max-w-md w-full bg-white rounded-2xl border border-stone-200 shadow-2xl overflow-hidden text-stone-900"
+            >
+              <div
+                className="px-5 py-4 flex items-center justify-between gap-3 text-white"
+                style={{ backgroundColor: HOUSE_META[inspectedCard.house].accentHex }}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-7 h-7 rounded-full bg-black/25 ring-2 ring-amber-300/80 flex items-center justify-center font-mono-nums text-sm font-bold shrink-0">
+                    {inspectedCard.cost}
+                  </span>
+                  <div className="min-w-0">
+                    <h4 className="text-base font-bold truncate">{inspectedCard.name}</h4>
+                    <div className="text-xs text-white/85 truncate">{inspectedCard.subtitle}</div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setInspectedCard(null)}
+                  aria-label="Close card inspector"
+                  className="p-1.5 rounded-lg bg-black/20 hover:bg-black/35 text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4">
+                <div className="flex items-center justify-between text-xs text-stone-600">
+                  <span className="flex items-center gap-1.5 font-semibold" style={{ color: HOUSE_META[inspectedCard.house].accentHex }}>
+                    <HouseSymbol house={inspectedCard.house} className="w-3.5 h-3.5" color={HOUSE_META[inspectedCard.house].accentHex} />
+                    {HOUSE_META[inspectedCard.house].name}
+                  </span>
+                  <span>
+                    {inspectedCard.archetype === 'glimmer' ? 'Imprint' : inspectedCard.archetype === 'canto' ? 'Writ' : 'Relic'} · {inspectedCard.rarity}
+                  </span>
+                </div>
+
+                {inspectedCard.archetype === 'glimmer' && (
+                  <div className="flex items-center gap-4 text-sm font-mono-nums font-bold bg-stone-50 border border-stone-200 rounded-xl px-4 py-2.5">
+                    <span className="flex items-center gap-1 text-rose-700">
+                      <Swords className="w-4 h-4" /> {inspectedCard.strength} Strength
+                    </span>
+                    <span className="flex items-center gap-1 text-sky-700">
+                      <Shield className="w-4 h-4" /> {inspectedCard.willpower} Willpower
+                    </span>
+                    <span className="flex items-center gap-1 text-amber-700">
+                      <Sparkles className="w-4 h-4" /> {inspectedCard.loreValue} Clues
+                    </span>
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <div className="text-xs font-semibold text-stone-500">
+                    {inspectedCard.keywords.length > 0 ? inspectedCard.keywords.join(' · ') : 'Card Rules'} ·{' '}
+                    {inspectedCard.inkable ? 'Meltable into Wax' : 'Non-Meltable'}
+                    {inspectedCard.shiftCost !== undefined ? ` · Cipher-Shift ${inspectedCard.shiftCost}` : ''}
+                  </div>
+                  <p className="text-sm text-stone-800 leading-relaxed bg-amber-50/60 border border-amber-200/80 rounded-xl p-3.5">
+                    {inspectedCard.abilityText}
+                  </p>
+                  <p className="text-xs text-stone-600 italic leading-relaxed">
+                    “{inspectedCard.loreSnippet}”
+                  </p>
+                </div>
+
+                <div className="pt-2 border-t border-stone-100 flex items-center justify-between text-xs text-stone-500">
+                  <span>{inspectedCard.clueTag}</span>
+                  <button
+                    type="button"
+                    onClick={() => setInspectedCard(null)}
+                    className="px-3.5 py-1.5 bg-[#D1357A] hover:bg-[#B82867] text-white font-semibold rounded-lg cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </section>
   );
 };

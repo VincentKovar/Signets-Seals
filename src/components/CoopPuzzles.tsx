@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { RotateCw, RotateCcw, CheckCircle2, Users, Sparkles, RefreshCw } from 'lucide-react';
+import { RotateCw, RotateCcw, CheckCircle2, Users, Sparkles, RefreshCw, Lock, Globe } from 'lucide-react';
 import { useGameSession } from '../context/GameSessionContext';
 import { HOUSE_META } from '../data/inkboundCatalog';
 import { soundFx } from '../lib/soundFx';
@@ -67,36 +67,53 @@ const CRYPTOGRAM_KEYS = [
 ];
 
 export const CoopPuzzles: React.FC = () => {
-  const { puzzleRooms, sendWsMessage, profile, unlockClue, wsConnected } = useGameSession();
+  const { puzzleRooms, activePuzzleScope, sendWsMessage, profile, currentGuild, unlockClue, wsConnected } = useGameSession();
   const [activeChamber, setActiveChamber] = useState<'cipher-dial' | 'alchemy-grid' | 'chronicle-cryptogram'>(
     'cipher-dial'
   );
+  const [desiredScope, setDesiredScope] = useState<string>('public');
+  const [customCodeInput, setCustomCodeInput] = useState<string>('');
   const [rewardedMap, setRewardedMap] = useState<Record<string, boolean>>({});
+  const eligibleUnlockRef = useRef<Record<string, boolean>>({});
 
   const room = puzzleRooms[activeChamber];
+  const actorName = profile?.displayName || 'Guest Explorer';
+  const scopeRoomKey = `${activePuzzleScope}::${activeChamber}`;
 
   useEffect(() => {
-    if (wsConnected && profile) {
-      sendWsMessage({ type: 'puzzle:join', roomId: activeChamber });
+    if (desiredScope.startsWith('guild:') && !currentGuild) {
+      setDesiredScope('public');
     }
-  }, [activeChamber, wsConnected, profile, sendWsMessage]);
+  }, [currentGuild, desiredScope]);
 
   useEffect(() => {
-    if (!room?.solved || rewardedMap[room.roomId]) return;
-    setRewardedMap((prev) => ({ ...prev, [room.roomId]: true }));
-    soundFx.playVaultUnlock();
-    if (room.roomId === 'cipher-dial') unlockClue(2);
-    if (room.roomId === 'alchemy-grid') unlockClue(3);
-    if (room.roomId === 'chronicle-cryptogram') unlockClue(4);
-  }, [room?.solved, room?.roomId, rewardedMap, unlockClue]);
+    if (wsConnected) {
+      sendWsMessage({ type: 'puzzle:join', roomId: activeChamber, scope: desiredScope, actorName });
+    }
+  }, [activeChamber, desiredScope, wsConnected, actorName, sendWsMessage]);
 
-  const actorName = profile?.displayName || 'Explorer';
+  useEffect(() => {
+    if (!room) return;
+    if (!room.solved) {
+      eligibleUnlockRef.current[scopeRoomKey] = true;
+      return;
+    }
+    if (eligibleUnlockRef.current[scopeRoomKey] && !rewardedMap[scopeRoomKey]) {
+      setRewardedMap((prev) => ({ ...prev, [scopeRoomKey]: true }));
+      soundFx.playVaultUnlock();
+      if (room.roomId === 'cipher-dial') unlockClue(2);
+      if (room.roomId === 'alchemy-grid') unlockClue(3);
+      if (room.roomId === 'chronicle-cryptogram') unlockClue(4);
+    }
+  }, [room, scopeRoomKey, rewardedMap, unlockClue]);
 
   const rotateRing = (ringIndex: number, delta: number) => {
     soundFx.playGearClick();
+    eligibleUnlockRef.current[scopeRoomKey] = true;
     sendWsMessage({
       type: 'puzzle:action',
       roomId: 'cipher-dial',
+      scope: activePuzzleScope,
       ringIndex,
       delta,
       actorName,
@@ -105,9 +122,11 @@ export const CoopPuzzles: React.FC = () => {
 
   const rotatePipeTile = (tileIndex: number) => {
     soundFx.playGearClick();
+    eligibleUnlockRef.current[scopeRoomKey] = true;
     sendWsMessage({
       type: 'puzzle:action',
       roomId: 'alchemy-grid',
+      scope: activePuzzleScope,
       tileIndex,
       actorName,
     });
@@ -115,9 +134,11 @@ export const CoopPuzzles: React.FC = () => {
 
   const updateCryptogram = (symbol: string, letter: string) => {
     soundFx.playGearClick();
+    eligibleUnlockRef.current[scopeRoomKey] = true;
     sendWsMessage({
       type: 'puzzle:action',
       roomId: 'chronicle-cryptogram',
+      scope: activePuzzleScope,
       symbol,
       letter,
       actorName,
@@ -125,55 +146,123 @@ export const CoopPuzzles: React.FC = () => {
   };
 
   const resetChamber = () => {
-    setRewardedMap((prev) => ({ ...prev, [activeChamber]: false }));
+    eligibleUnlockRef.current[scopeRoomKey] = true;
+    setRewardedMap((prev) => ({ ...prev, [scopeRoomKey]: false }));
     sendWsMessage({
       type: 'puzzle:action',
       roomId: activeChamber,
+      scope: activePuzzleScope,
       reset: true,
       actorName,
     });
   };
 
+  const handleJoinCustomRoom = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = customCodeInput
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9-]/g, '')
+      .slice(0, 16);
+    if (!cleaned) return;
+    setDesiredScope(`room:${cleaned}`);
+  };
+
   const connectedPipeTiles = computeConnectedTiles(puzzleRooms['alchemy-grid']?.gridAngles || []);
+  const alreadySolvedBeforeEntry = Boolean(room?.solved && !eligibleUnlockRef.current[scopeRoomKey]);
 
   return (
     <section className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 bg-white/95 border border-emerald-900/15 rounded-2xl px-6 py-4 shadow-md shadow-emerald-950/10">
-        <div>
-          <h2 className="text-xl font-bold text-stone-900">Real-Time Co-op Seal Chambers</h2>
-          <p className="text-xs text-stone-600">
-            Every move syncs live across connected Explorers. Crack chambers together to unlock Clues #02, #03, and #04.
-          </p>
+      <div className="bg-white/95 border border-emerald-900/15 rounded-2xl px-6 py-4 shadow-md shadow-emerald-950/10 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="text-xl font-bold text-stone-900">Real-Time Co-op Seal Chambers</h2>
+            <p className="text-xs text-stone-600">
+              Every move syncs live across Explorers in your room. Crack chambers together to unlock Clues #02, #03, and #04.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-emerald-50 border border-emerald-200/70 rounded-lg">
+            <button
+              type="button"
+              onClick={() => setActiveChamber('cipher-dial')}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeChamber === 'cipher-dial' ? 'bg-[#D1357A] text-white shadow-xs' : 'text-stone-700 hover:text-stone-950'
+              }`}
+            >
+              01. Astrolabe Dial (Clue #02)
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveChamber('alchemy-grid')}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeChamber === 'alchemy-grid' ? 'bg-[#D1357A] text-white shadow-xs' : 'text-stone-700 hover:text-stone-950'
+              }`}
+            >
+              02. Conduit Grid (Clue #03)
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveChamber('chronicle-cryptogram')}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeChamber === 'chronicle-cryptogram' ? 'bg-[#D1357A] text-white shadow-xs' : 'text-stone-700 hover:text-stone-950'
+              }`}
+            >
+              03. Starlight Cryptogram (Clue #04)
+            </button>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 p-1 bg-emerald-50 border border-emerald-200/70 rounded-lg">
-          <button
-            type="button"
-            onClick={() => setActiveChamber('cipher-dial')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              activeChamber === 'cipher-dial' ? 'bg-[#D1357A] text-white shadow-xs' : 'text-stone-700 hover:text-stone-950'
-            }`}
-          >
-            01. Astrolabe Dial (Clue #02)
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveChamber('alchemy-grid')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              activeChamber === 'alchemy-grid' ? 'bg-[#D1357A] text-white shadow-xs' : 'text-stone-700 hover:text-stone-950'
-            }`}
-          >
-            02. Conduit Grid (Clue #03)
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveChamber('chronicle-cryptogram')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              activeChamber === 'chronicle-cryptogram' ? 'bg-[#D1357A] text-white shadow-xs' : 'text-stone-700 hover:text-stone-950'
-            }`}
-          >
-            03. Starlight Cryptogram (Clue #04)
-          </button>
+        <div className="pt-3 border-t border-emerald-900/10 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="font-semibold text-stone-700 mr-1">Chamber Instance:</span>
+            <button
+              type="button"
+              onClick={() => setDesiredScope('public')}
+              className={`px-2.5 py-1 rounded-md font-semibold flex items-center gap-1 cursor-pointer ${
+                activePuzzleScope === 'public'
+                  ? 'bg-emerald-700 text-white'
+                  : 'bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
+              }`}
+            >
+              <Globe className="w-3.5 h-3.5" /> Public Hall
+            </button>
+            {currentGuild && (
+              <button
+                type="button"
+                onClick={() => setDesiredScope(`guild:${currentGuild.id}`)}
+                className={`px-2.5 py-1 rounded-md font-semibold flex items-center gap-1 cursor-pointer ${
+                  activePuzzleScope === `guild:${currentGuild.id}`
+                    ? 'bg-emerald-700 text-white'
+                    : 'bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
+                }`}
+              >
+                <Lock className="w-3.5 h-3.5" /> {currentGuild.name}
+              </button>
+            )}
+            {activePuzzleScope.startsWith('room:') && (
+              <span className="px-2.5 py-1 rounded-md bg-amber-100 text-amber-900 font-mono-nums font-semibold">
+                Private Room: {activePuzzleScope.slice(5)}
+              </span>
+            )}
+          </div>
+
+          <form onSubmit={handleJoinCustomRoom} className="flex items-center gap-1.5">
+            <input
+              type="text"
+              maxLength={16}
+              value={customCodeInput}
+              onChange={(e) => setCustomCodeInput(e.target.value)}
+              placeholder="Party code (e.g. VAULT7)"
+              className="px-2.5 py-1 text-xs border border-stone-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-[#D1357A]"
+            />
+            <button
+              type="submit"
+              className="px-3 py-1 text-xs font-semibold bg-[#D1357A] hover:bg-[#B82867] text-white rounded-md cursor-pointer"
+            >
+              Join Code
+            </button>
+          </form>
         </div>
       </div>
 
@@ -212,6 +301,12 @@ export const CoopPuzzles: React.FC = () => {
               </button>
             </div>
           </div>
+
+          {alreadySolvedBeforeEntry && (
+            <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-2.5 text-xs text-emerald-900">
+              This room was already solved before you arrived. Click <strong>Reset</strong> to attempt the chamber yourself and earn your Vault Clue!
+            </div>
+          )}
 
           {/* Chamber 1: Astrolabe Concentric Rings */}
           {activeChamber === 'cipher-dial' && room && (

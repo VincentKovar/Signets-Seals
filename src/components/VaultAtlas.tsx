@@ -18,6 +18,14 @@ interface VaultAtlasProps {
   onNavigatePuzzles: () => void;
 }
 
+async function sha256Hex(text: string): Promise<string> {
+  const data = new TextEncoder().encode(text);
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
 export const VaultAtlas: React.FC<VaultAtlasProps> = ({ onNavigatePlay, onNavigatePuzzles }) => {
   const { profile, privateAccount, unlockClue, openCardPack, notify } = useGameSession();
   const [selectedHouse, setSelectedHouse] = useState<HouseId>('solis');
@@ -42,11 +50,29 @@ export const VaultAtlas: React.FC<VaultAtlasProps> = ({ onNavigatePlay, onNaviga
     e.preventDefault();
     const cleaned = cipherInput.trim().toUpperCase();
     if (!cleaned) return;
-    if (cleaned === activeClue.cipherCode.toUpperCase()) {
+
+    let valid = false;
+    try {
+      const resp = await fetch('/api/clues/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clueNumber: activeClue.number, answer: cleaned }),
+      });
+      if (resp.ok) {
+        const json = (await resp.json()) as { valid?: boolean };
+        valid = Boolean(json.valid);
+      } else {
+        valid = (await sha256Hex(cleaned)) === activeClue.cipherHash;
+      }
+    } catch {
+      valid = (await sha256Hex(cleaned)) === activeClue.cipherHash;
+    }
+
+    if (valid) {
       await unlockClue(activeClue.number);
       setCipherInput('');
     } else {
-      notify(`Cipher "${cleaned}" did not unlock Clue #${activeClue.number}. Check the clue hint!`);
+      notify(`Cipher "${cleaned}" did not unlock Clue #${activeClue.number}. Check the clue riddle!`);
     }
   };
 

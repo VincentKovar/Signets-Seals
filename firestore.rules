@@ -150,7 +150,7 @@ service cloud.firestore {
         && data.offerCardId is string && data.offerCardId.size() >= 1 && data.offerCardId.size() <= 64
         && data.requestCardId is string && data.requestCardId.size() >= 1 && data.requestCardId.size() <= 64
         && data.note is string && data.note.size() <= 160
-        && data.status is string && data.status in ['pending', 'accepted', 'settled', 'declined', 'cancelled']
+        && data.status is string && data.status in ['pending', 'accepted', 'settled', 'declined', 'cancelled', 'reclaimed']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -284,7 +284,7 @@ service cloud.firestore {
         allow create: if isVerifiedUser()
           && isValidId(guildId)
           && isValidId(memberId)
-          && exists(/databases/$(database)/documents/guilds/$(guildId))
+          && (exists(/databases/$(database)/documents/guilds/$(guildId)) || existsAfter(/databases/$(database)/documents/guilds/$(guildId)))
           && incoming().keys().hasAll(['uid', 'displayName', 'house', 'role', 'dunbarRing', 'joinedAt', 'updatedAt'])
           && incoming().keys().hasOnly(['uid', 'displayName', 'house', 'role', 'dunbarRing', 'joinedAt', 'updatedAt'])
           && isValidGuildMember(incoming())
@@ -429,6 +429,8 @@ service cloud.firestore {
           (existing().status == 'pending' && request.auth.uid == existing().fromId && incoming().status == 'cancelled')
           ||
           (existing().status == 'accepted' && request.auth.uid == existing().fromId && incoming().status == 'settled')
+          ||
+          (existing().status == 'declined' && request.auth.uid == existing().fromId && incoming().status == 'reclaimed')
         );
 
       allow delete: if false;

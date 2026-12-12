@@ -1,11 +1,11 @@
-# Inkbound: 39 Vaults — Firestore Security Specification (Phase 0)
+# Signet & Seal: 25 Vaults — Firestore Security Specification (Phase 0)
 
 ## 1. Data Invariants
 1. **PII Isolation**: User email addresses and private inventory balances (`inkShards`, `cardCounts`, `relicCounts`) live exclusively under `/users/{userId}/private/account` and are readable/writable only by `request.auth.uid == userId`. Public `/users/{userId}` never stores email or phone.
 2. **Identity Integrity**: Every created profile, listing, trade, chat message, guild, or puzzle solve must match `request.auth.uid` on its author/owner field and verify `request.auth.token.email_verified == true`.
 3. **Dunbar Cap Invariant**: Every Guild enforces `maxMembers == 150`, `1 <= memberCount <= 150`, `innerCount <= 5`, `sympathyCount <= 15`, `affinityCount <= 50`, and `clanCount <= 150`. Membership documents live in `/guilds/{guildId}/members/{memberId}` and are gated by parent `/guilds/{guildId}` existence.
 4. **Temporal Integrity & Immutability**: `createdAt == request.time` on creation and `createdAt` is immutable on update; `updatedAt == request.time` on update. Ownership fields (`uid`, `leaderId`, `sellerId`, `fromId`, `requesterId`) are immutable.
-5. **Terminal State Locking**: Once a `TradeListing` reaches `completed` or `cancelled`, or a `DirectTrade` reaches `accepted`, `declined`, or `cancelled`, or a `Friendship` reaches `declined`, no further updates are permitted.
+5. **Terminal State Locking**: Once a `TradeListing` reaches `claimed` or `cancelled`, or a `DirectTrade` reaches `settled`, `cancelled`, or `reclaimed`, or a `Friendship` reaches `declined`, no further updates are permitted (`declined` direct trades may transition once to `reclaimed` by `fromId` so escrowed cards are refunded).
 6. **Participant Scoping**: `friends` and `trades` `get` and `list` operations are strictly restricted to `request.auth.uid in resource.data.participants`.
 
 ## 2. The "Dirty Dozen" Payloads (Expected: PERMISSION_DENIED)

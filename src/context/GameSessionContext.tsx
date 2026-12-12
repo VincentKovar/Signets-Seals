@@ -9,11 +9,11 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
   where,
-  deleteDoc,
 } from 'firebase/firestore';
 import { auth, db, googleProvider, handleFirestoreError, isFirebaseConfigured, OperationType } from '../lib/firebase';
 import {
@@ -66,6 +66,7 @@ interface GameSessionContextValue {
   presence: OnlinePresence[];
   wsConnected: boolean;
   puzzleRooms: Record<string, CoopPuzzleRoom>;
+  activePuzzleScope: string;
   duelRooms: DuelRoomSummary[];
   activeDuelPayload: { roomId: string; room: unknown } | null;
   toastMessage: string | null;
@@ -76,7 +77,8 @@ interface GameSessionContextValue {
   updateHouseAndName: (displayName: string, house: HouseId) => Promise<void>;
   unlockClue: (clueNumber: number) => Promise<boolean>;
   openCardPack: () => Promise<string[]>;
-  toggleDeckCard: (cardId: string) => Promise<void>;
+  toggleDeckCard: (cardId: string, mode?: 'toggle' | 'add' | 'remove') => Promise<void>;
+  resetStarterDeck: () => Promise<void>;
   createGuild: (name: string, house: HouseId, motto: string) => Promise<void>;
   joinGuild: (guild: Guild) => Promise<void>;
   leaveGuild: () => Promise<void>;
@@ -95,6 +97,8 @@ interface GameSessionContextValue {
   proposeDirectTrade: (toUser: ExplorerProfile, offerCardId: string, requestCardId: string, note: string) => Promise<void>;
   respondDirectTrade: (trade: DirectTrade, accept: boolean) => Promise<void>;
   settleDirectTrade: (trade: DirectTrade) => Promise<void>;
+  cancelDirectTrade: (trade: DirectTrade) => Promise<void>;
+  reclaimDirectTrade: (trade: DirectTrade) => Promise<void>;
   sendChatMessage: (channel: 'global' | 'trade' | 'guild', text: string) => Promise<void>;
   sendWsMessage: (payload: Record<string, unknown>) => void;
   setActiveLocation: (location: string) => void;
@@ -105,6 +109,7 @@ const GameSessionContext = createContext<GameSessionContextValue | null>(null);
 const INITIAL_LOCAL_PUZZLES: Record<string, CoopPuzzleRoom> = {
   'cipher-dial': {
     roomId: 'cipher-dial',
+    scope: 'public',
     puzzleKey: 'cipher-dial',
     rings: [2, 5, 1, 6],
     gridAngles: [90, 180, 90, 0, 0, 90, 180, 90, 90, 0, 270, 90, 180, 90, 0, 90],
@@ -115,6 +120,7 @@ const INITIAL_LOCAL_PUZZLES: Record<string, CoopPuzzleRoom> = {
   },
   'alchemy-grid': {
     roomId: 'alchemy-grid',
+    scope: 'public',
     puzzleKey: 'alchemy-grid',
     rings: [0, 0, 0, 0],
     gridAngles: [90, 180, 90, 0, 0, 90, 180, 90, 90, 0, 270, 90, 180, 90, 0, 90],
@@ -125,6 +131,7 @@ const INITIAL_LOCAL_PUZZLES: Record<string, CoopPuzzleRoom> = {
   },
   'chronicle-cryptogram': {
     roomId: 'chronicle-cryptogram',
+    scope: 'public',
     puzzleKey: 'chronicle-cryptogram',
     rings: [0, 0, 0, 0],
     gridAngles: [90, 180, 90, 0, 0, 90, 180, 90, 90, 0, 270, 90, 180, 90, 0, 90],
@@ -134,6 +141,34 @@ const INITIAL_LOCAL_PUZZLES: Record<string, CoopPuzzleRoom> = {
     participants: [],
   },
 };
+
+function getMessageTime(msg: ChatMessage): number {
+  if (typeof msg.localTimestamp === 'number') return msg.localTimestamp;
+  if (typeof msg.createdAt === 'number') return msg.createdAt;
+  if (msg.createdAt && typeof msg.createdAt === 'object' && 'toMillis' in msg.createdAt) {
+    const fn = (msg.createdAt as { toMillis?: () => number }).toMillis;
+    if (typeof fn === 'function') return fn.call(msg.createdAt);
+  }
+  return Date.now();
+}
+
+function mergeChatMessages(
+  existing: ChatMessage[],
+  incoming: ChatMessage[],
+  dropPredicate?: (m: ChatMessage) => boolean
+): ChatMessage[] {
+  const map = new Map<string, ChatMessage>();
+  for (const m of existing) {
+    if (dropPredicate && dropPredicate(m)) continue;
+    map.set(m.id, m);
+  }
+  for (const m of incoming) {
+    map.set(m.id, m);
+  }
+  return Array.from(map.values())
+    .sort((a, b) => getMessageTime(a) - getMessageTime(b))
+    .slice(-80);
+}
 
 export const GameSessionProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [authReady, setAuthReady] = useState(false);
@@ -151,12 +186,15 @@ export const GameSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [presence, setPresence] = useState<OnlinePresence[]>([]);
   const [wsConnected, setWsConnected] = useState(false);
   const [puzzleRooms, setPuzzleRooms] = useState<Record<string, CoopPuzzleRoom>>(INITIAL_LOCAL_PUZZLES);
+  const [activePuzzleScope, setActivePuzzleScope] = useState<string>('public');
   const [duelRooms, setDuelRooms] = useState<DuelRoomSummary[]>([]);
   const [activeDuelPayload, setActiveDuelPayload] = useState<{ roomId: string; room: unknown } | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const locationRef = useRef<string>('Vault Atlas');
+  const activeGuildIdRef = useRef<string>('');
+  const activePuzzleScopeRef = useRef<string>('public');
 
   const notify = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -215,13 +253,23 @@ export const GameSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
           const data = JSON.parse(event.data) as { type: string; [key: string]: unknown };
           if (data.type === 'sync:init') {
             if (Array.isArray(data.presence)) setPresence(data.presence as OnlinePresence[]);
-            if (data.puzzles) setPuzzleRooms(data.puzzles as Record<string, CoopPuzzleRoom>);
+            if (data.puzzles && activePuzzleScopeRef.current === 'public') {
+              setPuzzleRooms(data.puzzles as Record<string, CoopPuzzleRoom>);
+            }
             if (Array.isArray(data.duelRooms)) setDuelRooms(data.duelRooms as DuelRoomSummary[]);
           } else if (data.type === 'presence:update') {
             setPresence((data.presence as OnlinePresence[]) || []);
+          } else if (data.type === 'puzzle:scope_sync' && data.puzzles) {
+            const incomingScope = String(data.scope || 'public');
+            activePuzzleScopeRef.current = incomingScope;
+            setActivePuzzleScope(incomingScope);
+            setPuzzleRooms(data.puzzles as Record<string, CoopPuzzleRoom>);
           } else if (data.type === 'puzzle:update' && data.room) {
             const r = data.room as CoopPuzzleRoom;
-            setPuzzleRooms((prev) => ({ ...prev, [r.roomId]: r }));
+            const incomingScope = String(data.scope || r.scope || 'public');
+            if (incomingScope === activePuzzleScopeRef.current) {
+              setPuzzleRooms((prev) => ({ ...prev, [r.roomId]: r }));
+            }
           } else if (data.type === 'duel:rooms') {
             setDuelRooms((data.duelRooms as DuelRoomSummary[]) || []);
           } else if (data.type === 'duel:joined' && data.room) {
@@ -233,10 +281,8 @@ export const GameSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
             notify(String(data.summary || 'New trade update in the Bazaar'));
           } else if (data.type === 'chat:message' && data.message) {
             const incomingMsg = data.message as ChatMessage;
-            setChatMessages((prev) => {
-              if (prev.some((m) => m.id === incomingMsg.id)) return prev;
-              return [...prev, incomingMsg].slice(-60);
-            });
+            if (incomingMsg.guildId && incomingMsg.guildId !== activeGuildIdRef.current) return;
+            setChatMessages((prev) => mergeChatMessages(prev, [incomingMsg]));
           }
         } catch {
           // ignore malformed frames
@@ -413,10 +459,7 @@ export const GameSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
       query(collection(db, 'chatMessages'), where('guildId', '==', ''), orderBy('createdAt', 'desc'), limit(40)),
       (snap) => {
         const docs = snap.docs.map((d) => d.data() as ChatMessage).reverse();
-        setChatMessages((prev) => {
-          const guildOnly = prev.filter((m) => m.guildId !== '');
-          return [...docs, ...guildOnly];
-        });
+        setChatMessages((prev) => mergeChatMessages(prev, docs, (m) => m.guildId === ''));
       },
       (err) => handleFirestoreError(err, OperationType.LIST, 'chatMessages')
     );
@@ -436,6 +479,13 @@ export const GameSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   // Guild members & guild chat subscription
   const activeGuildId = profile?.guildId || '';
+  useEffect(() => {
+    activeGuildIdRef.current = activeGuildId;
+    if (!activeGuildId) {
+      setChatMessages((prev) => prev.filter((m) => m.guildId === ''));
+    }
+  }, [activeGuildId]);
+
   useEffect(() => {
     if (!authReady || !user || !activeGuildId) {
       setGuildMembers([]);
@@ -459,10 +509,7 @@ export const GameSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
       ),
       (snap) => {
         const docs = snap.docs.map((d) => d.data() as ChatMessage).reverse();
-        setChatMessages((prev) => {
-          const nonGuild = prev.filter((m) => m.guildId !== activeGuildId);
-          return [...nonGuild, ...docs];
-        });
+        setChatMessages((prev) => mergeChatMessages(prev, docs, (m) => m.guildId !== '' && m.guildId !== activeGuildId));
       },
       (err) => handleFirestoreError(err, OperationType.LIST, 'chatMessages')
     );
@@ -523,24 +570,47 @@ export const GameSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
       return true;
     }
 
-    const nextClues = [...privateAccount.cluesFound, clueKey].slice(0, 25);
-    const nextCards = { ...privateAccount.cardCounts };
-    if (clue.rewardCardId) {
-      nextCards[clue.rewardCardId] = (nextCards[clue.rewardCardId] || 0) + 1;
-    }
+    const privRef = doc(db, 'users', user.uid, 'private', 'account');
+    const profRef = doc(db, 'users', user.uid);
 
     try {
-      await updateDoc(doc(db, 'users', user.uid, 'private', 'account'), {
-        cluesFound: nextClues,
-        inkShards: privateAccount.inkShards + clue.rewardShards,
-        cardCounts: nextCards,
-        updatedAt: serverTimestamp(),
+      const outcome = await runTransaction(db, async (tx) => {
+        const [privSnap, profSnap] = await Promise.all([tx.get(privRef), tx.get(profRef)]);
+        if (!privSnap.exists() || !profSnap.exists()) {
+          return { ok: false as const, already: false };
+        }
+        const privData = privSnap.data() as ExplorerPrivateAccount;
+        const profData = profSnap.data() as ExplorerProfile;
+
+        if (privData.cluesFound.includes(clueKey)) {
+          return { ok: false as const, already: true };
+        }
+
+        const nextClues = [...privData.cluesFound, clueKey].slice(0, 25);
+        const nextCards = { ...privData.cardCounts };
+        if (clue.rewardCardId) {
+          nextCards[clue.rewardCardId] = (nextCards[clue.rewardCardId] || 0) + 1;
+        }
+
+        tx.update(privRef, {
+          cluesFound: nextClues,
+          inkShards: privData.inkShards + clue.rewardShards,
+          cardCounts: nextCards,
+          updatedAt: serverTimestamp(),
+        });
+        tx.update(profRef, {
+          cluesFoundCount: nextClues.length,
+          xp: profData.xp + 75,
+          updatedAt: serverTimestamp(),
+        });
+        return { ok: true as const };
       });
-      await updateDoc(doc(db, 'users', user.uid), {
-        cluesFoundCount: nextClues.length,
-        xp: profile.xp + 75,
-        updatedAt: serverTimestamp(),
-      });
+
+      if (!outcome.ok) {
+        if (outcome.already) notify(`Clue #${clueNumber} is already in your Vault Ledger.`);
+        return outcome.already;
+      }
+
       soundFx.playVaultUnlock();
       notify(`Unlocked Clue #${clueNumber}! +${clue.rewardShards} Wax`);
       return true;
@@ -560,19 +630,37 @@ export const GameSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
 
     const drawn: string[] = [];
-    const nextCards = { ...privateAccount.cardCounts };
     for (let i = 0; i < 3; i++) {
       const pick = CARD_CATALOG[Math.floor(Math.random() * CARD_CATALOG.length)];
       drawn.push(pick.id);
-      nextCards[pick.id] = (nextCards[pick.id] || 0) + 1;
     }
 
+    const privRef = doc(db, 'users', user.uid, 'private', 'account');
     try {
-      await updateDoc(doc(db, 'users', user.uid, 'private', 'account'), {
-        inkShards: privateAccount.inkShards - 50,
-        cardCounts: nextCards,
-        updatedAt: serverTimestamp(),
+      const result = await runTransaction(db, async (tx) => {
+        const privSnap = await tx.get(privRef);
+        if (!privSnap.exists()) return { ok: false as const, reason: 'Account record not found.' };
+        const privData = privSnap.data() as ExplorerPrivateAccount;
+        if (privData.inkShards < 50) {
+          return { ok: false as const, reason: 'Need 50 Wax to open a Vault Pack.' };
+        }
+        const nextCards = { ...privData.cardCounts };
+        for (const cardId of drawn) {
+          nextCards[cardId] = (nextCards[cardId] || 0) + 1;
+        }
+        tx.update(privRef, {
+          inkShards: privData.inkShards - 50,
+          cardCounts: nextCards,
+          updatedAt: serverTimestamp(),
+        });
+        return { ok: true as const };
       });
+
+      if (!result.ok) {
+        notify(result.reason);
+        return [];
+      }
+
       soundFx.playVaultUnlock();
       notify('Opened a 3-Card Vault Pack!');
       return drawn;
@@ -581,19 +669,35 @@ export const GameSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
   };
 
-  const toggleDeckCard = async (cardId: string) => {
+  const toggleDeckCard = async (cardId: string, mode: 'toggle' | 'add' | 'remove' = 'toggle') => {
     if (!user || !privateAccount) return;
     const deck = [...privateAccount.activeDeck];
     const currentInDeck = deck.filter((id) => id === cardId).length;
     const owned = privateAccount.cardCounts[cardId] || 0;
 
-    let nextDeck: string[];
-    if (currentInDeck < owned && deck.length < 24 && currentInDeck < 3) {
-      nextDeck = [...deck, cardId];
-    } else {
+    let nextDeck: string[] | null = null;
+    if (mode === 'add') {
+      if (currentInDeck < owned && deck.length < 24 && currentInDeck < 3) {
+        nextDeck = [...deck, cardId];
+      } else if (deck.length >= 24) {
+        notify('Deck is at the maximum 24-card limit.');
+        return;
+      } else {
+        notify('You have reached the copy limit (max 3 or total owned) for this card.');
+        return;
+      }
+    } else if (mode === 'remove') {
       const idx = deck.lastIndexOf(cardId);
       if (idx === -1) return;
       nextDeck = deck.filter((_, i) => i !== idx);
+    } else {
+      if (currentInDeck < owned && deck.length < 24 && currentInDeck < 3) {
+        nextDeck = [...deck, cardId];
+      } else {
+        const idx = deck.lastIndexOf(cardId);
+        if (idx === -1) return;
+        nextDeck = deck.filter((_, i) => i !== idx);
+      }
     }
 
     try {
@@ -601,6 +705,44 @@ export const GameSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
         activeDeck: nextDeck,
         updatedAt: serverTimestamp(),
       });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `users/${user.uid}/private/account`);
+    }
+  };
+
+  const resetStarterDeck = async () => {
+    if (!user || !privateAccount) {
+      notify('Sign in to customize and save your Chronicle Deck.');
+      return;
+    }
+    const usedCounts: Record<string, number> = {};
+    const nextDeck: string[] = [];
+
+    for (const cardId of DEFAULT_STARTER_DECK) {
+      const owned = privateAccount.cardCounts[cardId] || 0;
+      const used = usedCounts[cardId] || 0;
+      if (used < owned && used < 3 && nextDeck.length < 20) {
+        nextDeck.push(cardId);
+        usedCounts[cardId] = used + 1;
+      }
+    }
+
+    if (nextDeck.length < 20) {
+      for (const [cardId, owned] of Object.entries(privateAccount.cardCounts)) {
+        while (nextDeck.length < 20 && (usedCounts[cardId] || 0) < owned && (usedCounts[cardId] || 0) < 3) {
+          nextDeck.push(cardId);
+          usedCounts[cardId] = (usedCounts[cardId] || 0) + 1;
+        }
+        if (nextDeck.length >= 20) break;
+      }
+    }
+
+    try {
+      await updateDoc(doc(db, 'users', user.uid, 'private', 'account'), {
+        activeDeck: nextDeck,
+        updatedAt: serverTimestamp(),
+      });
+      notify(`Deck reset to ${nextDeck.length} Starter Chronicle cards.`);
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `users/${user.uid}/private/account`);
     }
@@ -616,44 +758,70 @@ export const GameSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
       return;
     }
 
+    const cleanName = name.trim().slice(0, 48);
+    if (cleanName.length < 2) {
+      notify('Guild name must be at least 2 characters.');
+      return;
+    }
+
     const guildId = `guild_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const guildRef = doc(db, 'guilds', guildId);
+    const memberRef = doc(db, 'guilds', guildId, 'members', user.uid);
+    const userRef = doc(db, 'users', user.uid);
+
     try {
-      await setDoc(doc(db, 'guilds', guildId), {
-        id: guildId,
-        name: name.trim().slice(0, 48),
-        house,
-        motto: motto.trim().slice(0, 140),
-        leaderId: user.uid,
-        memberCount: 1,
-        maxMembers: 150,
-        innerCount: 1,
-        sympathyCount: 0,
-        affinityCount: 0,
-        clanCount: 0,
-        cluesSolved: 0,
-        isPublic: true,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
+      const result = await runTransaction(db, async (tx) => {
+        const userSnap = await tx.get(userRef);
+        if (!userSnap.exists()) return { ok: false as const, reason: 'Profile not found.' };
+        const userData = userSnap.data() as ExplorerProfile;
+        if (userData.guildId) {
+          return { ok: false as const, reason: 'Leave your current guild before founding a new one.' };
+        }
+
+        tx.set(guildRef, {
+          id: guildId,
+          name: cleanName,
+          house,
+          motto: motto.trim().slice(0, 140),
+          leaderId: user.uid,
+          memberCount: 1,
+          maxMembers: 150,
+          innerCount: 1,
+          sympathyCount: 0,
+          affinityCount: 0,
+          clanCount: 0,
+          cluesSolved: 0,
+          isPublic: true,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        tx.set(memberRef, {
+          uid: user.uid,
+          displayName: userData.displayName,
+          house: userData.house,
+          role: 'leader',
+          dunbarRing: 'inner',
+          joinedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        tx.update(userRef, {
+          guildId,
+          dunbarTier: 'inner',
+          updatedAt: serverTimestamp(),
+        });
+
+        return { ok: true as const };
       });
 
-      await setDoc(doc(db, 'guilds', guildId, 'members', user.uid), {
-        uid: user.uid,
-        displayName: profile.displayName,
-        house: profile.house,
-        role: 'leader',
-        dunbarRing: 'inner',
-        joinedAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-
-      await updateDoc(doc(db, 'users', user.uid), {
-        guildId,
-        dunbarTier: 'inner',
-        updatedAt: serverTimestamp(),
-      });
+      if (!result.ok) {
+        notify(result.reason);
+        return;
+      }
 
       soundFx.playVaultUnlock();
-      notify(`Founded "${name.trim()}" with 150-member Dunbar Charter!`);
+      notify(`Founded "${cleanName}" with 150-member Dunbar Charter!`);
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, `guilds/${guildId}`);
     }
@@ -668,56 +836,78 @@ export const GameSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
       notify('You are already in a guild. Leave it first to join another.');
       return;
     }
-    if (guild.memberCount >= 150) {
-      notify('This guild has reached Dunbar’s maximum limit of 150 members.');
-      return;
-    }
 
-    // Place new joiner into lowest available Dunbar ring: sympathy (15), affinity (50), or clan (150)
-    let targetRing: DunbarRing = 'clan';
-    const nextCounts = {
-      innerCount: guild.innerCount,
-      sympathyCount: guild.sympathyCount,
-      affinityCount: guild.affinityCount,
-      clanCount: guild.clanCount,
-    };
-
-    if (guild.sympathyCount < 15) {
-      targetRing = 'sympathy';
-      nextCounts.sympathyCount += 1;
-    } else if (guild.affinityCount < 50) {
-      targetRing = 'affinity';
-      nextCounts.affinityCount += 1;
-    } else {
-      targetRing = 'clan';
-      nextCounts.clanCount += 1;
-    }
+    const guildRef = doc(db, 'guilds', guild.id);
+    const memberRef = doc(db, 'guilds', guild.id, 'members', user.uid);
+    const userRef = doc(db, 'users', user.uid);
 
     try {
-      await setDoc(doc(db, 'guilds', guild.id, 'members', user.uid), {
-        uid: user.uid,
-        displayName: profile.displayName,
-        house: profile.house,
-        role: 'member',
-        dunbarRing: targetRing,
-        joinedAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
+      const result = await runTransaction(db, async (tx) => {
+        const [guildSnap, userSnap] = await Promise.all([tx.get(guildRef), tx.get(userRef)]);
+        if (!guildSnap.exists() || !userSnap.exists()) {
+          return { ok: false as const, reason: 'Guild or explorer profile no longer exists.' };
+        }
+        const freshGuild = guildSnap.data() as Guild;
+        const freshUser = userSnap.data() as ExplorerProfile;
+
+        if (freshUser.guildId) {
+          return { ok: false as const, reason: 'You are already in a guild. Leave it first to join another.' };
+        }
+        if (freshGuild.memberCount >= 150) {
+          return { ok: false as const, reason: 'This guild has reached Dunbar’s maximum limit of 150 members.' };
+        }
+
+        let targetRing: DunbarRing = 'clan';
+        const nextCounts = {
+          innerCount: freshGuild.innerCount,
+          sympathyCount: freshGuild.sympathyCount,
+          affinityCount: freshGuild.affinityCount,
+          clanCount: freshGuild.clanCount,
+        };
+
+        if (freshGuild.sympathyCount < 15) {
+          targetRing = 'sympathy';
+          nextCounts.sympathyCount += 1;
+        } else if (freshGuild.affinityCount < 50) {
+          targetRing = 'affinity';
+          nextCounts.affinityCount += 1;
+        } else {
+          targetRing = 'clan';
+          nextCounts.clanCount += 1;
+        }
+
+        tx.set(memberRef, {
+          uid: user.uid,
+          displayName: freshUser.displayName,
+          house: freshUser.house,
+          role: 'member',
+          dunbarRing: targetRing,
+          joinedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        tx.update(guildRef, {
+          memberCount: freshGuild.memberCount + 1,
+          ...nextCounts,
+          updatedAt: serverTimestamp(),
+        });
+
+        tx.update(userRef, {
+          guildId: freshGuild.id,
+          dunbarTier: targetRing,
+          updatedAt: serverTimestamp(),
+        });
+
+        return { ok: true as const, guildName: freshGuild.name, targetRing };
       });
 
-      await updateDoc(doc(db, 'guilds', guild.id), {
-        memberCount: guild.memberCount + 1,
-        ...nextCounts,
-        updatedAt: serverTimestamp(),
-      });
-
-      await updateDoc(doc(db, 'users', user.uid), {
-        guildId: guild.id,
-        dunbarTier: targetRing,
-        updatedAt: serverTimestamp(),
-      });
+      if (!result.ok) {
+        notify(result.reason);
+        return;
+      }
 
       soundFx.playQuestLore();
-      notify(`Joined ${guild.name} in the ${targetRing} Dunbar circle!`);
+      notify(`Joined ${result.guildName} in the ${result.targetRing} Dunbar circle!`);
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `guilds/${guild.id}`);
     }
@@ -725,45 +915,79 @@ export const GameSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const leaveGuild = async () => {
     if (!user || !profile || !currentGuild) return;
-    if (currentGuild.leaderId === user.uid && currentGuild.memberCount > 1) {
-      notify('Guild Leaders must remain while other members are active.');
-      return;
-    }
-
-    const myMember = guildMembers.find((m) => m.uid === user.uid);
-    const ringKey =
-      myMember?.dunbarRing === 'inner'
-        ? 'innerCount'
-        : myMember?.dunbarRing === 'sympathy'
-        ? 'sympathyCount'
-        : myMember?.dunbarRing === 'affinity'
-        ? 'affinityCount'
-        : 'clanCount';
+    const guildId = currentGuild.id;
+    const guildRef = doc(db, 'guilds', guildId);
+    const memberRef = doc(db, 'guilds', guildId, 'members', user.uid);
+    const userRef = doc(db, 'users', user.uid);
 
     try {
-      await deleteDoc(doc(db, 'guilds', currentGuild.id, 'members', user.uid));
-      if (currentGuild.memberCount > 1) {
-        await updateDoc(doc(db, 'guilds', currentGuild.id), {
-          memberCount: Math.max(1, currentGuild.memberCount - 1),
-          [ringKey]: Math.max(0, currentGuild[ringKey] - 1),
+      const result = await runTransaction(db, async (tx) => {
+        const [guildSnap, memberSnap, userSnap] = await Promise.all([
+          tx.get(guildRef),
+          tx.get(memberRef),
+          tx.get(userRef),
+        ]);
+        if (!guildSnap.exists() || !userSnap.exists()) {
+          return { ok: false as const, reason: 'Guild record not found.' };
+        }
+        const freshGuild = guildSnap.data() as Guild;
+
+        if (freshGuild.leaderId === user.uid && freshGuild.memberCount > 1) {
+          return { ok: false as const, reason: 'Guild Leaders must remain while other members are active.' };
+        }
+
+        const ring = memberSnap.exists() ? (memberSnap.data() as GuildMember).dunbarRing : 'clan';
+        const ringKey =
+          ring === 'inner'
+            ? 'innerCount'
+            : ring === 'sympathy'
+            ? 'sympathyCount'
+            : ring === 'affinity'
+            ? 'affinityCount'
+            : 'clanCount';
+
+        if (memberSnap.exists()) {
+          tx.delete(memberRef);
+        }
+
+        if (freshGuild.memberCount > 1) {
+          tx.update(guildRef, {
+            memberCount: Math.max(1, freshGuild.memberCount - 1),
+            [ringKey]: Math.max(0, freshGuild[ringKey] - 1),
+            updatedAt: serverTimestamp(),
+          });
+        } else if (freshGuild.leaderId === user.uid) {
+          tx.update(guildRef, {
+            isPublic: false,
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        tx.update(userRef, {
+          guildId: '',
+          dunbarTier: 'none',
           updatedAt: serverTimestamp(),
         });
-      }
-      await updateDoc(doc(db, 'users', user.uid), {
-        guildId: '',
-        dunbarTier: 'none',
-        updatedAt: serverTimestamp(),
+
+        return { ok: true as const, guildName: freshGuild.name };
       });
-      notify(`Left ${currentGuild.name}.`);
+
+      if (!result.ok) {
+        notify(result.reason);
+        return;
+      }
+
+      notify(`Left ${result.guildName}.`);
     } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, `guilds/${currentGuild.id}/members/${user.uid}`);
+      handleFirestoreError(err, OperationType.DELETE, `guilds/${guildId}/members/${user.uid}`);
     }
   };
 
   const assignMemberRing = async (memberUid: string, newRing: DunbarRing) => {
     if (!user || !currentGuild || currentGuild.leaderId !== user.uid) return;
-    const targetMember = guildMembers.find((m) => m.uid === memberUid);
-    if (!targetMember || targetMember.dunbarRing === newRing) return;
+    const guildId = currentGuild.id;
+    const guildRef = doc(db, 'guilds', guildId);
+    const memberRef = doc(db, 'guilds', guildId, 'members', memberUid);
 
     const ringCaps: Record<DunbarRing, number> = {
       inner: 5,
@@ -779,26 +1003,49 @@ export const GameSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
       clan: 'clanCount',
     };
 
-    const destField = countFieldMap[newRing];
-    const srcField = countFieldMap[targetMember.dunbarRing];
-    if (currentGuild[destField] >= ringCaps[newRing]) {
-      notify(`${newRing} ring is at Dunbar capacity (${ringCaps[newRing]}).`);
-      return;
-    }
-
     try {
-      await updateDoc(doc(db, 'guilds', currentGuild.id, 'members', memberUid), {
-        dunbarRing: newRing,
-        updatedAt: serverTimestamp(),
+      const result = await runTransaction(db, async (tx) => {
+        const [guildSnap, memberSnap] = await Promise.all([tx.get(guildRef), tx.get(memberRef)]);
+        if (!guildSnap.exists() || !memberSnap.exists()) {
+          return { ok: false as const, reason: 'Guild member no longer exists.' };
+        }
+        const freshGuild = guildSnap.data() as Guild;
+        const freshMember = memberSnap.data() as GuildMember;
+
+        if (freshGuild.leaderId !== user.uid) {
+          return { ok: false as const, reason: 'Only the Guild Leader can reassign Dunbar rings.' };
+        }
+        if (freshMember.dunbarRing === newRing) {
+          return { ok: false as const, reason: `${freshMember.displayName} is already in the ${newRing} circle.` };
+        }
+
+        const destField = countFieldMap[newRing];
+        const srcField = countFieldMap[freshMember.dunbarRing];
+        if (freshGuild[destField] >= ringCaps[newRing]) {
+          return { ok: false as const, reason: `${newRing} ring is at Dunbar capacity (${ringCaps[newRing]}).` };
+        }
+
+        tx.update(memberRef, {
+          dunbarRing: newRing,
+          updatedAt: serverTimestamp(),
+        });
+        tx.update(guildRef, {
+          [srcField]: Math.max(0, freshGuild[srcField] - 1),
+          [destField]: freshGuild[destField] + 1,
+          updatedAt: serverTimestamp(),
+        });
+
+        return { ok: true as const, displayName: freshMember.displayName };
       });
-      await updateDoc(doc(db, 'guilds', currentGuild.id), {
-        [srcField]: Math.max(0, currentGuild[srcField] - 1),
-        [destField]: currentGuild[destField] + 1,
-        updatedAt: serverTimestamp(),
-      });
-      notify(`Moved ${targetMember.displayName} to Dunbar ${newRing} circle.`);
+
+      if (!result.ok) {
+        notify(result.reason);
+        return;
+      }
+
+      notify(`Moved ${result.displayName} to Dunbar ${newRing} circle.`);
     } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `guilds/${currentGuild.id}/members/${memberUid}`);
+      handleFirestoreError(err, OperationType.UPDATE, `guilds/${guildId}/members/${memberUid}`);
     }
   };
 
@@ -858,37 +1105,51 @@ export const GameSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
 
     const mapKey = offerType === 'card' ? 'cardCounts' : 'relicCounts';
-    const currentOwned = privateAccount[mapKey][offerId] || 0;
-    if (currentOwned < 1) {
-      notify('You do not own a spare of that item to list.');
-      return;
-    }
-
-    const nextCounts = { ...privateAccount[mapKey] };
-    if (currentOwned <= 1) delete nextCounts[offerId];
-    else nextCounts[offerId] = currentOwned - 1;
-
     const listingId = `lst_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const privRef = doc(db, 'users', user.uid, 'private', 'account');
+    const listingRef = doc(db, 'listings', listingId);
+
     try {
-      await updateDoc(doc(db, 'users', user.uid, 'private', 'account'), {
-        [mapKey]: nextCounts,
-        updatedAt: serverTimestamp(),
+      const result = await runTransaction(db, async (tx) => {
+        const privSnap = await tx.get(privRef);
+        if (!privSnap.exists()) return { ok: false as const, reason: 'Account record not found.' };
+        const privData = privSnap.data() as ExplorerPrivateAccount;
+        const currentOwned = privData[mapKey][offerId] || 0;
+        if (currentOwned < 1) {
+          return { ok: false as const, reason: 'You do not own a spare of that item to list.' };
+        }
+
+        const nextCounts = { ...privData[mapKey] };
+        if (currentOwned <= 1) delete nextCounts[offerId];
+        else nextCounts[offerId] = currentOwned - 1;
+
+        tx.update(privRef, {
+          [mapKey]: nextCounts,
+          updatedAt: serverTimestamp(),
+        });
+        tx.set(listingRef, {
+          id: listingId,
+          sellerId: user.uid,
+          sellerName: profile.displayName,
+          offerItemType: offerType,
+          offerItemId: offerId,
+          offerQty: 1,
+          wantItemType: wantType,
+          wantItemId: wantId,
+          wantQty: 1,
+          status: 'open',
+          buyerId: '',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        return { ok: true as const };
       });
-      await setDoc(doc(db, 'listings', listingId), {
-        id: listingId,
-        sellerId: user.uid,
-        sellerName: profile.displayName,
-        offerItemType: offerType,
-        offerItemId: offerId,
-        offerQty: 1,
-        wantItemType: wantType,
-        wantItemId: wantId,
-        wantQty: 1,
-        status: 'open',
-        buyerId: '',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+
+      if (!result.ok) {
+        notify(result.reason);
+        return;
+      }
+
       sendWsMessage({ type: 'trade:notify', summary: `${profile.displayName} posted a new Bazaar trade!` });
       notify('Listed item in the Trade Bazaar!');
     } catch (err) {
@@ -901,38 +1162,65 @@ export const GameSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
       notify('Sign in to trade in the Bazaar.');
       return;
     }
-    const wantMapKey = listing.wantItemType === 'card' ? 'cardCounts' : 'relicCounts';
-    const offerMapKey = listing.offerItemType === 'card' ? 'cardCounts' : 'relicCounts';
 
-    const ownedWant = privateAccount[wantMapKey][listing.wantItemId] || 0;
-    if (ownedWant < listing.wantQty) {
-      notify('You lack the requested item for this trade.');
-      return;
-    }
-
-    const nextCards = { ...privateAccount.cardCounts };
-    const nextRelics = { ...privateAccount.relicCounts };
-
-    const deductTarget = wantMapKey === 'cardCounts' ? nextCards : nextRelics;
-    if (ownedWant - listing.wantQty <= 0) delete deductTarget[listing.wantItemId];
-    else deductTarget[listing.wantItemId] = ownedWant - listing.wantQty;
-
-    const addTarget = offerMapKey === 'cardCounts' ? nextCards : nextRelics;
-    addTarget[listing.offerItemId] = (addTarget[listing.offerItemId] || 0) + listing.offerQty;
+    const listingRef = doc(db, 'listings', listing.id);
+    const privRef = doc(db, 'users', user.uid, 'private', 'account');
 
     try {
-      await updateDoc(doc(db, 'listings', listing.id), {
-        status: 'completed',
-        buyerId: user.uid,
-        updatedAt: serverTimestamp(),
+      const result = await runTransaction(db, async (tx) => {
+        const [listingSnap, privSnap] = await Promise.all([tx.get(listingRef), tx.get(privRef)]);
+        if (!listingSnap.exists() || !privSnap.exists()) {
+          return { ok: false as const, reason: 'Listing or account no longer exists.' };
+        }
+        const freshListing = listingSnap.data() as TradeListing;
+        const privData = privSnap.data() as ExplorerPrivateAccount;
+
+        if (freshListing.status !== 'open') {
+          return { ok: false as const, reason: 'This listing has already been claimed or cancelled.' };
+        }
+        if (freshListing.sellerId === user.uid) {
+          return { ok: false as const, reason: 'You cannot fulfill your own listing.' };
+        }
+
+        const wantMapKey = freshListing.wantItemType === 'card' ? 'cardCounts' : 'relicCounts';
+        const offerMapKey = freshListing.offerItemType === 'card' ? 'cardCounts' : 'relicCounts';
+
+        const ownedWant = privData[wantMapKey][freshListing.wantItemId] || 0;
+        if (ownedWant < freshListing.wantQty) {
+          return { ok: false as const, reason: 'You lack the requested item for this trade.' };
+        }
+
+        const nextCards = { ...privData.cardCounts };
+        const nextRelics = { ...privData.relicCounts };
+
+        const deductTarget = wantMapKey === 'cardCounts' ? nextCards : nextRelics;
+        if (ownedWant - freshListing.wantQty <= 0) delete deductTarget[freshListing.wantItemId];
+        else deductTarget[freshListing.wantItemId] = ownedWant - freshListing.wantQty;
+
+        const addTarget = offerMapKey === 'cardCounts' ? nextCards : nextRelics;
+        addTarget[freshListing.offerItemId] = (addTarget[freshListing.offerItemId] || 0) + freshListing.offerQty;
+
+        tx.update(listingRef, {
+          status: 'completed',
+          buyerId: user.uid,
+          updatedAt: serverTimestamp(),
+        });
+        tx.update(privRef, {
+          cardCounts: nextCards,
+          relicCounts: nextRelics,
+          updatedAt: serverTimestamp(),
+        });
+
+        return { ok: true as const, sellerName: freshListing.sellerName };
       });
-      await updateDoc(doc(db, 'users', user.uid, 'private', 'account'), {
-        cardCounts: nextCards,
-        relicCounts: nextRelics,
-        updatedAt: serverTimestamp(),
-      });
+
+      if (!result.ok) {
+        notify(result.reason);
+        return;
+      }
+
       soundFx.playVaultUnlock();
-      sendWsMessage({ type: 'trade:notify', summary: `Trade completed with ${listing.sellerName}!` });
+      sendWsMessage({ type: 'trade:notify', summary: `Trade completed with ${result.sellerName}!` });
       notify('Trade completed! Item added to your Codex.');
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `listings/${listing.id}`);
@@ -941,19 +1229,42 @@ export const GameSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const claimListingEscrow = async (listing: TradeListing) => {
     if (!user || !privateAccount || listing.sellerId !== user.uid) return;
-    const wantMapKey = listing.wantItemType === 'card' ? 'cardCounts' : 'relicCounts';
-    const nextMap = { ...privateAccount[wantMapKey] };
-    nextMap[listing.wantItemId] = (nextMap[listing.wantItemId] || 0) + listing.wantQty;
+    const listingRef = doc(db, 'listings', listing.id);
+    const privRef = doc(db, 'users', user.uid, 'private', 'account');
 
     try {
-      await updateDoc(doc(db, 'listings', listing.id), {
-        status: 'claimed',
-        updatedAt: serverTimestamp(),
+      const result = await runTransaction(db, async (tx) => {
+        const [listingSnap, privSnap] = await Promise.all([tx.get(listingRef), tx.get(privRef)]);
+        if (!listingSnap.exists() || !privSnap.exists()) {
+          return { ok: false as const, reason: 'Listing or account not found.' };
+        }
+        const freshListing = listingSnap.data() as TradeListing;
+        const privData = privSnap.data() as ExplorerPrivateAccount;
+
+        if (freshListing.sellerId !== user.uid || freshListing.status !== 'completed') {
+          return { ok: false as const, reason: 'This escrow reward was already claimed.' };
+        }
+
+        const wantMapKey = freshListing.wantItemType === 'card' ? 'cardCounts' : 'relicCounts';
+        const nextMap = { ...privData[wantMapKey] };
+        nextMap[freshListing.wantItemId] = (nextMap[freshListing.wantItemId] || 0) + freshListing.wantQty;
+
+        tx.update(listingRef, {
+          status: 'claimed',
+          updatedAt: serverTimestamp(),
+        });
+        tx.update(privRef, {
+          [wantMapKey]: nextMap,
+          updatedAt: serverTimestamp(),
+        });
+        return { ok: true as const };
       });
-      await updateDoc(doc(db, 'users', user.uid, 'private', 'account'), {
-        [wantMapKey]: nextMap,
-        updatedAt: serverTimestamp(),
-      });
+
+      if (!result.ok) {
+        notify(result.reason);
+        return;
+      }
+
       soundFx.playQuestLore();
       notify('Claimed traded item from Escrow!');
     } catch (err) {
@@ -963,19 +1274,42 @@ export const GameSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const cancelListing = async (listing: TradeListing) => {
     if (!user || !privateAccount || listing.sellerId !== user.uid) return;
-    const offerMapKey = listing.offerItemType === 'card' ? 'cardCounts' : 'relicCounts';
-    const nextMap = { ...privateAccount[offerMapKey] };
-    nextMap[listing.offerItemId] = (nextMap[listing.offerItemId] || 0) + listing.offerQty;
+    const listingRef = doc(db, 'listings', listing.id);
+    const privRef = doc(db, 'users', user.uid, 'private', 'account');
 
     try {
-      await updateDoc(doc(db, 'listings', listing.id), {
-        status: 'cancelled',
-        updatedAt: serverTimestamp(),
+      const result = await runTransaction(db, async (tx) => {
+        const [listingSnap, privSnap] = await Promise.all([tx.get(listingRef), tx.get(privRef)]);
+        if (!listingSnap.exists() || !privSnap.exists()) {
+          return { ok: false as const, reason: 'Listing or account not found.' };
+        }
+        const freshListing = listingSnap.data() as TradeListing;
+        const privData = privSnap.data() as ExplorerPrivateAccount;
+
+        if (freshListing.sellerId !== user.uid || freshListing.status !== 'open') {
+          return { ok: false as const, reason: 'Listing is no longer open to cancel.' };
+        }
+
+        const offerMapKey = freshListing.offerItemType === 'card' ? 'cardCounts' : 'relicCounts';
+        const nextMap = { ...privData[offerMapKey] };
+        nextMap[freshListing.offerItemId] = (nextMap[freshListing.offerItemId] || 0) + freshListing.offerQty;
+
+        tx.update(listingRef, {
+          status: 'cancelled',
+          updatedAt: serverTimestamp(),
+        });
+        tx.update(privRef, {
+          [offerMapKey]: nextMap,
+          updatedAt: serverTimestamp(),
+        });
+        return { ok: true as const };
       });
-      await updateDoc(doc(db, 'users', user.uid, 'private', 'account'), {
-        [offerMapKey]: nextMap,
-        updatedAt: serverTimestamp(),
-      });
+
+      if (!result.ok) {
+        notify(result.reason);
+        return;
+      }
+
       notify('Listing cancelled and item returned.');
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `listings/${listing.id}`);
@@ -989,35 +1323,55 @@ export const GameSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
     note: string
   ) => {
     if (!user || !profile || !privateAccount) return;
-    if ((privateAccount.cardCounts[offerCardId] || 0) < 1) {
-      notify('You need at least 1 copy of the offered card.');
+    if (toUser.uid === user.uid) {
+      notify('Choose another Explorer for a direct trade.');
       return;
     }
 
-    const nextCards = { ...privateAccount.cardCounts };
-    if (nextCards[offerCardId] <= 1) delete nextCards[offerCardId];
-    else nextCards[offerCardId] -= 1;
-
     const tradeId = `trd_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const privRef = doc(db, 'users', user.uid, 'private', 'account');
+    const tradeRef = doc(db, 'trades', tradeId);
+
     try {
-      await updateDoc(doc(db, 'users', user.uid, 'private', 'account'), {
-        cardCounts: nextCards,
-        updatedAt: serverTimestamp(),
+      const result = await runTransaction(db, async (tx) => {
+        const privSnap = await tx.get(privRef);
+        if (!privSnap.exists()) return { ok: false as const, reason: 'Account record not found.' };
+        const privData = privSnap.data() as ExplorerPrivateAccount;
+        const owned = privData.cardCounts[offerCardId] || 0;
+        if (owned < 1) {
+          return { ok: false as const, reason: 'You need at least 1 copy of the offered card.' };
+        }
+
+        const nextCards = { ...privData.cardCounts };
+        if (owned <= 1) delete nextCards[offerCardId];
+        else nextCards[offerCardId] = owned - 1;
+
+        tx.update(privRef, {
+          cardCounts: nextCards,
+          updatedAt: serverTimestamp(),
+        });
+        tx.set(tradeRef, {
+          id: tradeId,
+          fromId: user.uid,
+          fromName: profile.displayName,
+          toId: toUser.uid,
+          toName: toUser.displayName,
+          participants: [user.uid, toUser.uid],
+          offerCardId,
+          requestCardId,
+          note: note.trim().slice(0, 160),
+          status: 'pending',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        return { ok: true as const };
       });
-      await setDoc(doc(db, 'trades', tradeId), {
-        id: tradeId,
-        fromId: user.uid,
-        fromName: profile.displayName,
-        toId: toUser.uid,
-        toName: toUser.displayName,
-        participants: [user.uid, toUser.uid],
-        offerCardId,
-        requestCardId,
-        note: note.trim().slice(0, 160),
-        status: 'pending',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+
+      if (!result.ok) {
+        notify(result.reason);
+        return;
+      }
+
       sendWsMessage({ type: 'trade:notify', summary: `${profile.displayName} sent a trade offer to ${toUser.displayName}` });
       notify(`Direct trade sent to ${toUser.displayName}!`);
     } catch (err) {
@@ -1027,59 +1381,192 @@ export const GameSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const respondDirectTrade = async (trade: DirectTrade, accept: boolean) => {
     if (!user || !privateAccount || trade.toId !== user.uid) return;
-    if (accept) {
-      const ownedReq = privateAccount.cardCounts[trade.requestCardId] || 0;
-      if (ownedReq < 1) {
-        notify('You do not own the requested card to accept this trade.');
-        return;
-      }
-      const nextCards = { ...privateAccount.cardCounts };
-      if (ownedReq <= 1) delete nextCards[trade.requestCardId];
-      else nextCards[trade.requestCardId] = ownedReq - 1;
-      nextCards[trade.offerCardId] = (nextCards[trade.offerCardId] || 0) + 1;
+    const tradeRef = doc(db, 'trades', trade.id);
+    const privRef = doc(db, 'users', user.uid, 'private', 'account');
 
-      try {
-        await updateDoc(doc(db, 'trades', trade.id), {
-          status: 'accepted',
-          updatedAt: serverTimestamp(),
-        });
-        await updateDoc(doc(db, 'users', user.uid, 'private', 'account'), {
-          cardCounts: nextCards,
-          updatedAt: serverTimestamp(),
-        });
-        soundFx.playVaultUnlock();
-        notify('Direct trade accepted! Card added to your Codex.');
-      } catch (err) {
-        handleFirestoreError(err, OperationType.UPDATE, `trades/${trade.id}`);
-      }
-    } else {
-      try {
-        await updateDoc(doc(db, 'trades', trade.id), {
+    try {
+      const result = await runTransaction(db, async (tx) => {
+        const tradeSnap = await tx.get(tradeRef);
+        if (!tradeSnap.exists()) return { ok: false as const, reason: 'Trade offer not found.' };
+        const freshTrade = tradeSnap.data() as DirectTrade;
+
+        if (freshTrade.toId !== user.uid || freshTrade.status !== 'pending') {
+          return { ok: false as const, reason: 'This trade offer is no longer pending.' };
+        }
+
+        if (accept) {
+          const privSnap = await tx.get(privRef);
+          if (!privSnap.exists()) return { ok: false as const, reason: 'Account record not found.' };
+          const privData = privSnap.data() as ExplorerPrivateAccount;
+          const ownedReq = privData.cardCounts[freshTrade.requestCardId] || 0;
+          if (ownedReq < 1) {
+            return { ok: false as const, reason: 'You do not own the requested card to accept this trade.' };
+          }
+          const nextCards = { ...privData.cardCounts };
+          if (ownedReq <= 1) delete nextCards[freshTrade.requestCardId];
+          else nextCards[freshTrade.requestCardId] = ownedReq - 1;
+          nextCards[freshTrade.offerCardId] = (nextCards[freshTrade.offerCardId] || 0) + 1;
+
+          tx.update(tradeRef, {
+            status: 'accepted',
+            updatedAt: serverTimestamp(),
+          });
+          tx.update(privRef, {
+            cardCounts: nextCards,
+            updatedAt: serverTimestamp(),
+          });
+          return { ok: true as const, accepted: true };
+        }
+
+        tx.update(tradeRef, {
           status: 'declined',
           updatedAt: serverTimestamp(),
         });
-        notify('Trade offer declined.');
-      } catch (err) {
-        handleFirestoreError(err, OperationType.UPDATE, `trades/${trade.id}`);
+        return { ok: true as const, accepted: false };
+      });
+
+      if (!result.ok) {
+        notify(result.reason);
+        return;
       }
+
+      if (result.accepted) {
+        soundFx.playVaultUnlock();
+        notify('Direct trade accepted! Card added to your Codex.');
+      } else {
+        notify('Trade offer declined. The sender can reclaim their offered card.');
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `trades/${trade.id}`);
     }
   };
 
   const settleDirectTrade = async (trade: DirectTrade) => {
     if (!user || !privateAccount || trade.fromId !== user.uid || trade.status !== 'accepted') return;
-    const nextCards = { ...privateAccount.cardCounts };
-    nextCards[trade.requestCardId] = (nextCards[trade.requestCardId] || 0) + 1;
+    const tradeRef = doc(db, 'trades', trade.id);
+    const privRef = doc(db, 'users', user.uid, 'private', 'account');
+
     try {
-      await updateDoc(doc(db, 'trades', trade.id), {
-        status: 'settled',
-        updatedAt: serverTimestamp(),
+      const result = await runTransaction(db, async (tx) => {
+        const [tradeSnap, privSnap] = await Promise.all([tx.get(tradeRef), tx.get(privRef)]);
+        if (!tradeSnap.exists() || !privSnap.exists()) {
+          return { ok: false as const, reason: 'Trade or account record not found.' };
+        }
+        const freshTrade = tradeSnap.data() as DirectTrade;
+        const privData = privSnap.data() as ExplorerPrivateAccount;
+
+        if (freshTrade.fromId !== user.uid || freshTrade.status !== 'accepted') {
+          return { ok: false as const, reason: 'This trade reward was already claimed.' };
+        }
+
+        const nextCards = { ...privData.cardCounts };
+        nextCards[freshTrade.requestCardId] = (nextCards[freshTrade.requestCardId] || 0) + 1;
+
+        tx.update(tradeRef, {
+          status: 'settled',
+          updatedAt: serverTimestamp(),
+        });
+        tx.update(privRef, {
+          cardCounts: nextCards,
+          updatedAt: serverTimestamp(),
+        });
+        return { ok: true as const };
       });
-      await updateDoc(doc(db, 'users', user.uid, 'private', 'account'), {
-        cardCounts: nextCards,
-        updatedAt: serverTimestamp(),
-      });
+
+      if (!result.ok) {
+        notify(result.reason);
+        return;
+      }
+
       soundFx.playQuestLore();
       notify('Claimed card from accepted trade!');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `trades/${trade.id}`);
+    }
+  };
+
+  const cancelDirectTrade = async (trade: DirectTrade) => {
+    if (!user || !privateAccount || trade.fromId !== user.uid || trade.status !== 'pending') return;
+    const tradeRef = doc(db, 'trades', trade.id);
+    const privRef = doc(db, 'users', user.uid, 'private', 'account');
+
+    try {
+      const result = await runTransaction(db, async (tx) => {
+        const [tradeSnap, privSnap] = await Promise.all([tx.get(tradeRef), tx.get(privRef)]);
+        if (!tradeSnap.exists() || !privSnap.exists()) {
+          return { ok: false as const, reason: 'Trade or account record not found.' };
+        }
+        const freshTrade = tradeSnap.data() as DirectTrade;
+        const privData = privSnap.data() as ExplorerPrivateAccount;
+
+        if (freshTrade.fromId !== user.uid || freshTrade.status !== 'pending') {
+          return { ok: false as const, reason: 'Offer is no longer pending.' };
+        }
+
+        const nextCards = { ...privData.cardCounts };
+        nextCards[freshTrade.offerCardId] = (nextCards[freshTrade.offerCardId] || 0) + 1;
+
+        tx.update(tradeRef, {
+          status: 'cancelled',
+          updatedAt: serverTimestamp(),
+        });
+        tx.update(privRef, {
+          cardCounts: nextCards,
+          updatedAt: serverTimestamp(),
+        });
+        return { ok: true as const };
+      });
+
+      if (!result.ok) {
+        notify(result.reason);
+        return;
+      }
+
+      notify('Direct trade cancelled and offered card returned.');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `trades/${trade.id}`);
+    }
+  };
+
+  const reclaimDirectTrade = async (trade: DirectTrade) => {
+    if (!user || !privateAccount || trade.fromId !== user.uid || trade.status !== 'declined') return;
+    const tradeRef = doc(db, 'trades', trade.id);
+    const privRef = doc(db, 'users', user.uid, 'private', 'account');
+
+    try {
+      const result = await runTransaction(db, async (tx) => {
+        const [tradeSnap, privSnap] = await Promise.all([tx.get(tradeRef), tx.get(privRef)]);
+        if (!tradeSnap.exists() || !privSnap.exists()) {
+          return { ok: false as const, reason: 'Trade or account record not found.' };
+        }
+        const freshTrade = tradeSnap.data() as DirectTrade;
+        const privData = privSnap.data() as ExplorerPrivateAccount;
+
+        if (freshTrade.fromId !== user.uid || freshTrade.status !== 'declined') {
+          return { ok: false as const, reason: 'Offered card was already reclaimed.' };
+        }
+
+        const nextCards = { ...privData.cardCounts };
+        nextCards[freshTrade.offerCardId] = (nextCards[freshTrade.offerCardId] || 0) + 1;
+
+        tx.update(tradeRef, {
+          status: 'reclaimed',
+          updatedAt: serverTimestamp(),
+        });
+        tx.update(privRef, {
+          cardCounts: nextCards,
+          updatedAt: serverTimestamp(),
+        });
+        return { ok: true as const };
+      });
+
+      if (!result.ok) {
+        notify(result.reason);
+        return;
+      }
+
+      soundFx.playQuestLore();
+      notify('Declined trade card reclaimed to your Codex!');
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `trades/${trade.id}`);
     }
@@ -1115,9 +1602,14 @@ export const GameSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
     try {
       await setDoc(doc(db, 'chatMessages', msgId), docData);
+      const now = Date.now();
       sendWsMessage({
         type: 'chat:send',
-        message: { ...docData, localTimestamp: Date.now() },
+        message: {
+          ...docData,
+          createdAt: now,
+          localTimestamp: now,
+        },
       });
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, `chatMessages/${msgId}`);
@@ -1143,6 +1635,7 @@ export const GameSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
         presence,
         wsConnected,
         puzzleRooms,
+        activePuzzleScope,
         duelRooms,
         activeDuelPayload,
         toastMessage,
@@ -1154,6 +1647,7 @@ export const GameSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
         unlockClue,
         openCardPack,
         toggleDeckCard,
+        resetStarterDeck,
         createGuild,
         joinGuild,
         leaveGuild,
@@ -1167,6 +1661,8 @@ export const GameSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
         proposeDirectTrade,
         respondDirectTrade,
         settleDirectTrade,
+        cancelDirectTrade,
+        reclaimDirectTrade,
         sendChatMessage,
         sendWsMessage,
         setActiveLocation,

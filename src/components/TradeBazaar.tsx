@@ -19,8 +19,22 @@ export const TradeBazaar: React.FC = () => {
     proposeDirectTrade,
     respondDirectTrade,
     settleDirectTrade,
+    cancelDirectTrade,
+    reclaimDirectTrade,
     notify,
   } = useGameSession();
+
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+
+  const runAction = async (key: string, fn: () => Promise<void>) => {
+    if (busyKey) return;
+    setBusyKey(key);
+    try {
+      await fn();
+    } finally {
+      setBusyKey(null);
+    }
+  };
 
   const [tab, setTab] = useState<'bazaar' | 'direct'>('bazaar');
   const [offerType, setOfferType] = useState<'card' | 'relic'>('card');
@@ -43,7 +57,7 @@ export const TradeBazaar: React.FC = () => {
 
   const handleCreateListing = async (e: React.FormEvent) => {
     e.preventDefault();
-    await createListing(offerType, offerId, wantType, wantId);
+    await runAction('create-listing', () => createListing(offerType, offerId, wantType, wantId));
   };
 
   const handleDirectSubmit = async (e: React.FormEvent) => {
@@ -53,11 +67,16 @@ export const TradeBazaar: React.FC = () => {
       notify('Select an Explorer to send a direct trade offer.');
       return;
     }
-    await proposeDirectTrade(target, directOfferCard, directRequestCard, directNote);
-    setDirectNote('');
+    await runAction('propose-direct', async () => {
+      await proposeDirectTrade(target, directOfferCard, directRequestCard, directNote);
+      setDirectNote('');
+    });
   };
 
   const otherExplorers = explorers.filter((e) => e.uid !== user?.uid);
+  const directOffersToResolve = directTrades.filter(
+    (tr) => tr.fromId === user?.uid && (tr.status === 'accepted' || tr.status === 'declined')
+  );
 
   return (
     <section className="space-y-6">
@@ -129,13 +148,59 @@ export const TradeBazaar: React.FC = () => {
                 </div>
                 <button
                   type="button"
-                  onClick={() => claimListingEscrow(lst)}
-                  className="px-3 py-1.5 bg-[#D1357A] hover:bg-[#B82867] text-white text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+                  disabled={busyKey !== null}
+                  onClick={() => runAction(`claim_${lst.id}`, () => claimListingEscrow(lst))}
+                  className="px-3 py-1.5 bg-[#D1357A] hover:bg-[#B82867] disabled:opacity-50 text-white text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Claim Item
                 </button>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* Direct Trade Claim / Reclaim Banner */}
+      {directOffersToResolve.length > 0 && (
+        <div className="bg-emerald-50 border border-emerald-300 rounded-2xl p-5 space-y-3">
+          <div className="flex items-center gap-2 text-sm font-bold text-emerald-950">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            Direct Trade Cards Ready to Collect ({directOffersToResolve.length})
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {directOffersToResolve.map((tr) => {
+              const isAccepted = tr.status === 'accepted';
+              return (
+                <div
+                  key={tr.id}
+                  className="bg-white border border-emerald-200 rounded-xl p-3.5 flex items-center justify-between gap-3"
+                >
+                  <div className="text-xs">
+                    <div className="font-bold text-stone-900">
+                      {isAccepted
+                        ? `Collect: ${getItemLabel('card', tr.requestCardId)}`
+                        : `Reclaim Declined: ${getItemLabel('card', tr.offerCardId)}`}
+                    </div>
+                    <div className="text-stone-500">
+                      {isAccepted ? `${tr.toName} accepted your swap` : `${tr.toName} declined your offer`}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busyKey !== null}
+                    onClick={() =>
+                      runAction(
+                        `direct_banner_${tr.id}`,
+                        () => (isAccepted ? settleDirectTrade(tr) : reclaimDirectTrade(tr))
+                      )
+                    }
+                    className="px-3 py-1.5 bg-[#D1357A] hover:bg-[#B82867] disabled:opacity-50 text-white text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {isAccepted ? 'Claim Card' : 'Reclaim Card'}
+                  </button>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
@@ -240,9 +305,10 @@ export const TradeBazaar: React.FC = () => {
 
             <button
               type="submit"
-              className="w-full py-2.5 bg-[#D1357A] hover:bg-[#B82867] text-white text-sm font-semibold rounded-lg transition-colors shadow-xs cursor-pointer"
+              disabled={busyKey !== null}
+              className="w-full py-2.5 bg-[#D1357A] hover:bg-[#B82867] disabled:opacity-50 text-white text-sm font-semibold rounded-lg transition-colors shadow-xs cursor-pointer"
             >
-              List Item for Trade
+              {busyKey === 'create-listing' ? 'Posting...' : 'List Item for Trade'}
             </button>
           </form>
 
@@ -289,16 +355,18 @@ export const TradeBazaar: React.FC = () => {
                       {isMine ? (
                         <button
                           type="button"
-                          onClick={() => cancelListing(lst)}
-                          className="w-full py-2 bg-pink-50 hover:bg-pink-100 text-[#9D1D58] border border-pink-200 text-xs font-semibold rounded-lg cursor-pointer"
+                          disabled={busyKey !== null}
+                          onClick={() => runAction(`cancel_${lst.id}`, () => cancelListing(lst))}
+                          className="w-full py-2 bg-pink-50 hover:bg-pink-100 disabled:opacity-50 text-[#9D1D58] border border-pink-200 text-xs font-semibold rounded-lg cursor-pointer"
                         >
                           Cancel Listing
                         </button>
                       ) : (
                         <button
                           type="button"
-                          onClick={() => fulfillListing(lst)}
-                          className="w-full py-2 bg-[#D1357A] hover:bg-[#B82867] text-white text-xs font-semibold rounded-lg cursor-pointer"
+                          disabled={busyKey !== null}
+                          onClick={() => runAction(`fulfill_${lst.id}`, () => fulfillListing(lst))}
+                          className="w-full py-2 bg-[#D1357A] hover:bg-[#B82867] disabled:opacity-50 text-white text-xs font-semibold rounded-lg cursor-pointer"
                         >
                           Accept &amp; Swap Now
                         </button>
@@ -377,9 +445,10 @@ export const TradeBazaar: React.FC = () => {
 
             <button
               type="submit"
-              className="w-full py-2.5 bg-[#D1357A] hover:bg-[#B82867] text-white text-sm font-semibold rounded-lg flex items-center justify-center gap-2 cursor-pointer"
+              disabled={busyKey !== null}
+              className="w-full py-2.5 bg-[#D1357A] hover:bg-[#B82867] disabled:opacity-50 text-white text-sm font-semibold rounded-lg flex items-center justify-center gap-2 cursor-pointer"
             >
-              <Send className="w-4 h-4" /> Send Direct Offer
+              <Send className="w-4 h-4" /> {busyKey === 'propose-direct' ? 'Sending...' : 'Send Direct Offer'}
             </button>
           </form>
 
@@ -414,25 +483,48 @@ export const TradeBazaar: React.FC = () => {
                           <>
                             <button
                               type="button"
-                              onClick={() => respondDirectTrade(tr, true)}
-                              className="px-3 py-1.5 bg-[#D1357A] hover:bg-[#B82867] text-white text-xs font-semibold rounded-lg cursor-pointer"
+                              disabled={busyKey !== null}
+                              onClick={() => runAction(`acc_${tr.id}`, () => respondDirectTrade(tr, true))}
+                              className="px-3 py-1.5 bg-[#D1357A] hover:bg-[#B82867] disabled:opacity-50 text-white text-xs font-semibold rounded-lg cursor-pointer"
                             >
                               Accept
                             </button>
                             <button
                               type="button"
-                              onClick={() => respondDirectTrade(tr, false)}
-                              className="px-3 py-1.5 bg-pink-50 hover:bg-pink-100 text-[#9D1D58] border border-pink-200 text-xs font-semibold rounded-lg cursor-pointer"
+                              disabled={busyKey !== null}
+                              onClick={() => runAction(`dec_${tr.id}`, () => respondDirectTrade(tr, false))}
+                              className="px-3 py-1.5 bg-pink-50 hover:bg-pink-100 disabled:opacity-50 text-[#9D1D58] border border-pink-200 text-xs font-semibold rounded-lg cursor-pointer"
                             >
                               Decline
                             </button>
                           </>
                         )}
+                        {!incoming && tr.status === 'pending' && (
+                          <button
+                            type="button"
+                            disabled={busyKey !== null}
+                            onClick={() => runAction(`cnl_${tr.id}`, () => cancelDirectTrade(tr))}
+                            className="px-3 py-1.5 bg-pink-50 hover:bg-pink-100 disabled:opacity-50 text-[#9D1D58] border border-pink-200 text-xs font-semibold rounded-lg cursor-pointer"
+                          >
+                            Cancel Offer
+                          </button>
+                        )}
+                        {!incoming && tr.status === 'declined' && (
+                          <button
+                            type="button"
+                            disabled={busyKey !== null}
+                            onClick={() => runAction(`rec_${tr.id}`, () => reclaimDirectTrade(tr))}
+                            className="px-3 py-1.5 bg-[#D1357A] hover:bg-[#B82867] disabled:opacity-50 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                          >
+                            Reclaim Card
+                          </button>
+                        )}
                         {!incoming && tr.status === 'accepted' && (
                           <button
                             type="button"
-                            onClick={() => settleDirectTrade(tr)}
-                            className="px-3 py-1.5 bg-[#D1357A] hover:bg-[#B82867] text-white text-xs font-semibold rounded-lg cursor-pointer"
+                            disabled={busyKey !== null}
+                            onClick={() => runAction(`stl_${tr.id}`, () => settleDirectTrade(tr))}
+                            className="px-3 py-1.5 bg-[#D1357A] hover:bg-[#B82867] disabled:opacity-50 text-white text-xs font-semibold rounded-lg cursor-pointer"
                           >
                             Claim Received Card
                           </button>

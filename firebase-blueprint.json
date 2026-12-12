@@ -360,7 +360,7 @@
         },
         "status": {
           "type": "string",
-          "enum": ["pending", "accepted", "settled", "declined", "cancelled"]
+          "enum": ["pending", "accepted", "settled", "declined", "cancelled", "reclaimed"]
         },
         "createdAt": {
           "type": "string",

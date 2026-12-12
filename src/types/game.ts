@@ -57,7 +57,8 @@ export interface ClueVault {
   continent: string;
   house: HouseId;
   cipherPrompt: string;
-  cipherCode: string;
+  cipherHash: string;
+  cipherCode?: string;
   loreEntry: string;
   rewardShards: number;
   rewardCardId?: string;
@@ -164,7 +165,7 @@ export interface DirectTrade {
   offerCardId: string;
   requestCardId: string;
   note: string;
-  status: 'pending' | 'accepted' | 'settled' | 'declined' | 'cancelled';
+  status: 'pending' | 'accepted' | 'settled' | 'declined' | 'cancelled' | 'reclaimed';
   createdAt: unknown;
   updatedAt: unknown;
 }
@@ -191,6 +192,7 @@ export interface OnlinePresence {
 
 export interface CoopPuzzleRoom {
   roomId: string;
+  scope?: string;
   puzzleKey: 'cipher-dial' | 'alchemy-grid' | 'chronicle-cryptogram';
   rings: number[];
   gridAngles: number[];
