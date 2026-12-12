@@ -24,6 +24,49 @@ Designed for **game producers, brand leaders, experiential marketers, and puzzle
 
 ---
 
+## Gameplay Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="public/assets/aistudio/Screenshot_2026-12-12_at_10.41.17_AM_e787db24.jpeg" alt="Vault Atlas and 25 Clue Vaults" width="100%" /><br />
+      <sub><strong>1. Vault Atlas</strong> — 25 Clue Vaults &amp; Riddle Inspector</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="public/assets/aistudio/Screenshot_2026-12-12_at_10.41.28_AM_2b003b90.jpeg" alt="Signet Houses, Booster Packs, and Vault Relics" width="100%" /><br />
+      <sub><strong>2. Houses &amp; Relics</strong> — Booster Packs &amp; Card Codex</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="public/assets/aistudio/Screenshot_2026-12-12_at_10.42.45_AM_f19c27f9.jpeg" alt="Signet Card Arena Duel Table" width="100%" /><br />
+      <sub><strong>3. Signet Card Arena</strong> — 20-Clue Tactical Duel Table</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="public/assets/aistudio/Screenshot_2026-12-12_at_10.43.00_AM_a53f1bfd.jpeg" alt="Real-Time Co-op Seal Chambers" width="100%" /><br />
+      <sub><strong>4. Seal Chambers</strong> — Live WebSocket Co-op Puzzles</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="public/assets/aistudio/Screenshot_2026-12-12_at_10.43.17_AM_2781f05a.jpeg" alt="Virtual Item and Card Trade Bazaar" width="100%" /><br />
+      <sub><strong>5. Trade Bazaar</strong> — Escrow Listings &amp; 1:1 Swaps</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="public/assets/aistudio/Screenshot_2026-12-12_at_10.43.29_AM_324b3fc9.jpeg" alt="Guild Hall and Dunbar Circles" width="100%" /><br />
+      <sub><strong>6. Guild Hall</strong> — Dunbar 5/15/50/150 Circles</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="public/assets/aistudio/Screenshot_2026-12-12_at_10.43.50_AM_d0bde460.jpeg" alt="How to Play Signet & Seal Field Manual" width="100%" /><br />
+      <sub><strong>7. Field Manual</strong> — Complete Rules &amp; Brand Framework</sub>
+    </td>
+    <td align="center" width="33%"></td>
+    <td align="center" width="33%"></td>
+  </tr>
+</table>
+
+---
+
 ## Real-World & Live-Play Activation Vision
 
 <div align="center">
