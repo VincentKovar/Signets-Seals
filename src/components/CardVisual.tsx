@@ -1,0 +1,211 @@
+import React, { useState } from 'react';
+import { Shield, Swords, Sparkles, Compass, ScrollText, KeyRound } from 'lucide-react';
+import type { CardDefinition, HouseId } from '../types/game';
+import { HOUSE_META } from '../data/inkboundCatalog';
+import { HouseSymbol } from './HouseSymbol';
+
+interface CardVisualProps {
+  card: CardDefinition;
+  compact?: boolean;
+  fullWidth?: boolean;
+  exerted?: boolean;
+  damage?: number;
+  strengthBonus?: number;
+  playable?: boolean;
+  selected?: boolean;
+  onClick?: () => void;
+  countBadge?: number;
+}
+
+const HOUSE_GRADIENTS: Record<HouseId, string> = {
+  solis: 'from-amber-100 via-yellow-50 to-amber-100',
+  lumen: 'from-slate-200 via-zinc-50 to-slate-200',
+  verdant: 'from-emerald-100 via-green-50 to-teal-100',
+  crimson: 'from-red-100 via-orange-50 to-red-100',
+  umbra: 'from-zinc-200 via-stone-100 to-zinc-200',
+};
+
+const HOUSE_RING: Record<HouseId, string> = {
+  solis: 'border-amber-400',
+  lumen: 'border-slate-400',
+  verdant: 'border-emerald-500',
+  crimson: 'border-[#B9382C]',
+  umbra: 'border-zinc-700',
+};
+
+const HOUSE_HEADER_BG: Record<HouseId, string> = {
+  solis: 'bg-amber-600',
+  lumen: 'bg-slate-600',
+  verdant: 'bg-emerald-700',
+  crimson: 'bg-[#9E2A20]',
+  umbra: 'bg-zinc-800',
+};
+
+function EmblemArt({ card }: { card: CardDefinition }) {
+  const meta = HOUSE_META[card.house];
+  return (
+    <div
+      className={`w-full h-full bg-gradient-to-br ${HOUSE_GRADIENTS[card.house]} flex flex-col items-center justify-center p-3 relative overflow-hidden`}
+    >
+      <div className="w-16 h-16 rounded-full bg-white/85 border-2 flex items-center justify-center shadow-xs" style={{ borderColor: meta.accentHex }}>
+        <HouseSymbol house={card.house} className="w-10 h-10" color={meta.accentHex} />
+      </div>
+      <div className="mt-1.5 text-[10px] font-mono-nums font-semibold text-stone-700 flex items-center gap-1">
+        {card.archetype === 'canto' && <ScrollText className="w-3 h-3" />}
+        {card.archetype === 'relic' && <KeyRound className="w-3 h-3" />}
+        {card.archetype === 'glimmer' && <Compass className="w-3 h-3" />}
+        <span className="uppercase tracking-wider">
+          {card.archetype === 'glimmer' ? 'imprint' : card.archetype === 'canto' ? 'writ' : card.archetype}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export const CardVisual: React.FC<CardVisualProps> = ({
+  card,
+  compact = false,
+  fullWidth = false,
+  exerted = false,
+  damage = 0,
+  strengthBonus = 0,
+  playable = false,
+  selected = false,
+  onClick,
+  countBadge,
+}) => {
+  const [imgError, setImgError] = useState(false);
+  const meta = HOUSE_META[card.house];
+  const currentWillpower = Math.max(0, card.willpower - damage);
+  const currentStrength = card.strength + strengthBonus;
+
+  const sizeClass = compact
+    ? fullWidth
+      ? 'w-full h-48'
+      : 'w-36 h-48 shrink-0'
+    : 'w-full h-full';
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={!onClick}
+      className={`group relative text-left bg-white rounded-xl border-2 transition-transform duration-150 select-none overflow-hidden flex flex-col ${
+        HOUSE_RING[card.house]
+      } ${sizeClass} ${
+        exerted ? 'rotate-6 opacity-85 ring-2 ring-amber-300' : ''
+      } ${playable ? 'ring-2 ring-emerald-400 shadow-md -translate-y-1 cursor-pointer' : ''} ${
+        selected ? 'ring-4 ring-[#D1357A] -translate-y-1.5 shadow-lg' : ''
+      } ${onClick ? 'hover:-translate-y-1 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D1357A]' : 'cursor-default'}`}
+    >
+      {/* Top Bar: Wax Cost + Meltable ring + Name */}
+      <div
+        className={`flex items-center justify-between gap-1.5 px-2.5 shrink-0 text-white ${
+          compact ? 'h-8' : 'h-9'
+        } ${HOUSE_HEADER_BG[card.house]}`}
+      >
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span
+            className={`${compact ? 'w-5 h-5 text-[11px]' : 'w-6 h-6 text-xs'} rounded-full flex items-center justify-center font-mono-nums font-bold shrink-0 ${
+              card.inkable ? 'ring-2 ring-amber-300 bg-black/30 text-amber-200' : 'bg-black/25 text-white/90'
+            }`}
+            title={card.inkable ? 'Meltable (Can be melted into Signet Wax)' : 'Non-Meltable'}
+          >
+            {card.cost}
+          </span>
+          <span className="text-xs font-semibold truncate">{card.name}</span>
+        </div>
+        {countBadge !== undefined && countBadge > 0 && (
+          <span className="text-[11px] font-mono-nums font-bold text-amber-200 shrink-0">
+            ×{countBadge}
+          </span>
+        )}
+      </div>
+
+      {/* Art Frame */}
+      <div
+        className={`relative w-full shrink-0 ${
+          compact ? 'h-20' : 'aspect-[4/3]'
+        } bg-stone-100 overflow-hidden border-b border-stone-200`}
+      >
+        {card.artImage && !imgError ? (
+          <img
+            src={card.artImage}
+            alt={card.name}
+            referrerPolicy="no-referrer"
+            onError={() => setImgError(true)}
+            className="w-full h-full object-cover object-top"
+          />
+        ) : (
+          <EmblemArt card={card} />
+        )}
+        {/* Tiny crisp House Signet crest stamped on the card frame */}
+        <div
+          className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-white/95 border shadow-xs flex items-center justify-center"
+          style={{ borderColor: meta.accentHex }}
+          title={meta.name}
+        >
+          <HouseSymbol house={card.house} className="w-3.5 h-3.5" color={meta.accentHex} />
+        </div>
+        {/* Exerted banner */}
+        {exerted && (
+          <div className="absolute inset-x-0 bottom-0 bg-stone-900/80 text-amber-200 text-[10px] font-mono-nums text-center py-0.5">
+            EXERTED
+          </div>
+        )}
+      </div>
+
+      {/* Card Body */}
+      <div className="p-2.5 flex-1 flex flex-col justify-between gap-1.5 bg-white min-h-0">
+        <div className="min-w-0">
+          <div className="flex items-center justify-between gap-1 text-[11px] text-stone-500 h-4">
+            <span className="font-semibold truncate flex items-center gap-1 min-w-0" style={{ color: meta.accentHex }}>
+              <HouseSymbol house={card.house} className="w-3 h-3 shrink-0" color={meta.accentHex} />
+              <span className="truncate">{meta.name}</span>
+            </span>
+            <span className="truncate shrink-0">{card.rarity}</span>
+          </div>
+          {!compact ? (
+            <p className="h-[46px] text-[11px] leading-[15px] text-stone-700 mt-1.5 line-clamp-3 overflow-hidden">
+              {card.abilityText}
+            </p>
+          ) : (
+            <p className="h-4 text-[10px] font-medium text-stone-600 truncate mt-0.5">
+              {card.keywords.length > 0 ? card.keywords.join(' · ') : card.archetype === 'canto' ? 'Resonance Writ' : card.archetype === 'relic' ? 'Vault Relic' : 'Expedition Imprint'}
+            </p>
+          )}
+        </div>
+
+        {/* Bottom Stats Bar */}
+        <div className="flex items-center justify-between pt-1 border-t border-stone-100 text-xs font-mono-nums font-bold min-h-[22px] shrink-0">
+          {card.archetype === 'glimmer' ? (
+            <div className="flex items-center gap-2">
+              <span className="flex items-center gap-0.5 text-rose-700" title="Strength">
+                <Swords className="w-3.5 h-3.5" />
+                {currentStrength}
+              </span>
+              <span
+                className={`flex items-center gap-0.5 ${damage > 0 ? 'text-amber-600' : 'text-sky-700'}`}
+                title="Willpower"
+              >
+                <Shield className="w-3.5 h-3.5" />
+                {currentWillpower}
+              </span>
+            </div>
+          ) : (
+            <span className="text-[10px] uppercase text-stone-600 font-semibold">
+              {card.archetype === 'canto' ? 'writ' : card.archetype}
+            </span>
+          )}
+
+          {card.loreValue > 0 && (
+            <span className="flex items-center gap-0.5 text-amber-700" title="Clues per Quest">
+              <Sparkles className="w-3.5 h-3.5" />
+              {card.loreValue}
+            </span>
+          )}
+        </div>
+      </div>
+    </button>
+  );
+};

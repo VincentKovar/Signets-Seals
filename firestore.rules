@@ -1,0 +1,474 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidHouse(house) {
+      return house in ['solis', 'lumen', 'verdant', 'crimson', 'umbra'];
+    }
+
+    function isValidDunbarTier(tier) {
+      return tier in ['none', 'inner', 'sympathy', 'affinity', 'clan'];
+    }
+
+    function isValidGuildRole(role) {
+      return role in ['leader', 'officer', 'member'];
+    }
+
+    function isValidDunbarRing(ring) {
+      return ring in ['inner', 'sympathy', 'affinity', 'clan'];
+    }
+
+    // --- Validation Blueprints ---
+
+    function isValidExplorerProfile(data) {
+      return data.uid is string && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40
+        && data.house is string && isValidHouse(data.house)
+        && data.xp is number && data.xp >= 0 && data.xp <= 10000000
+        && data.cluesFoundCount is number && data.cluesFoundCount >= 0 && data.cluesFoundCount <= 25
+        && data.guildId is string && data.guildId.size() <= 128
+        && data.dunbarTier is string && isValidDunbarTier(data.dunbarTier)
+        && data.searchable is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateAccount(data) {
+      return data.uid is string && isValidId(data.uid)
+        && data.email is string && data.email.size() <= 120
+        && data.inkShards is number && data.inkShards >= 0 && data.inkShards <= 10000000
+        && data.cardCounts is map && data.cardCounts.size() <= 80
+        && data.relicCounts is map && data.relicCounts.size() <= 40
+        && data.cluesFound is list && data.cluesFound.size() <= 25
+        && (data.cluesFound.size() == 0 || data.cluesFound[0] is string)
+        && data.solvedPuzzles is list && data.solvedPuzzles.size() <= 40
+        && (data.solvedPuzzles.size() == 0 || data.solvedPuzzles[0] is string)
+        && data.activeDeck is list && data.activeDeck.size() <= 40
+        && (data.activeDeck.size() == 0 || data.activeDeck[0] is string)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGuild(data) {
+      return data.id is string && isValidId(data.id)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 48
+        && data.house is string && isValidHouse(data.house)
+        && data.motto is string && data.motto.size() <= 140
+        && data.leaderId is string && isValidId(data.leaderId)
+        && data.memberCount is number && data.memberCount >= 1 && data.memberCount <= 150
+        && data.maxMembers is number && data.maxMembers == 150
+        && data.innerCount is number && data.innerCount >= 0 && data.innerCount <= 5
+        && data.sympathyCount is number && data.sympathyCount >= 0 && data.sympathyCount <= 15
+        && data.affinityCount is number && data.affinityCount >= 0 && data.affinityCount <= 50
+        && data.clanCount is number && data.clanCount >= 0 && data.clanCount <= 150
+        && data.cluesSolved is number && data.cluesSolved >= 0 && data.cluesSolved <= 10000
+        && data.isPublic is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGuildMember(data) {
+      return data.uid is string && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40
+        && data.house is string && isValidHouse(data.house)
+        && data.role is string && isValidGuildRole(data.role)
+        && data.dunbarRing is string && isValidDunbarRing(data.dunbarRing)
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFriendship(data) {
+      return data.id is string && isValidId(data.id)
+        && data.requesterId is string && isValidId(data.requesterId)
+        && data.requesterName is string && data.requesterName.size() >= 1 && data.requesterName.size() <= 40
+        && data.recipientId is string && isValidId(data.recipientId)
+        && data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 40
+        && data.participants is list && data.participants.size() == 2
+        && data.participants[0] is string && data.participants[1] is string
+        && data.requesterId in data.participants && data.recipientId in data.participants
+        && data.requesterId != data.recipientId
+        && data.status is string && data.status in ['pending', 'accepted', 'declined']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTradeListing(data) {
+      return data.id is string && isValidId(data.id)
+        && data.sellerId is string && isValidId(data.sellerId)
+        && data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 40
+        && data.offerItemType is string && data.offerItemType in ['card', 'relic']
+        && data.offerItemId is string && data.offerItemId.size() >= 1 && data.offerItemId.size() <= 64
+        && data.offerQty is number && data.offerQty >= 1 && data.offerQty <= 99
+        && data.wantItemType is string && data.wantItemType in ['card', 'relic']
+        && data.wantItemId is string && data.wantItemId.size() >= 1 && data.wantItemId.size() <= 64
+        && data.wantQty is number && data.wantQty >= 1 && data.wantQty <= 99
+        && data.status is string && data.status in ['open', 'completed', 'claimed', 'cancelled']
+        && data.buyerId is string && data.buyerId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDirectTrade(data) {
+      return data.id is string && isValidId(data.id)
+        && data.fromId is string && isValidId(data.fromId)
+        && data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 40
+        && data.toId is string && isValidId(data.toId)
+        && data.toName is string && data.toName.size() >= 1 && data.toName.size() <= 40
+        && data.participants is list && data.participants.size() == 2
+        && data.participants[0] is string && data.participants[1] is string
+        && data.fromId in data.participants && data.toId in data.participants
+        && data.fromId != data.toId
+        && data.offerCardId is string && data.offerCardId.size() >= 1 && data.offerCardId.size() <= 64
+        && data.requestCardId is string && data.requestCardId.size() >= 1 && data.requestCardId.size() <= 64
+        && data.note is string && data.note.size() <= 160
+        && data.status is string && data.status in ['pending', 'accepted', 'settled', 'declined', 'cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return data.id is string && isValidId(data.id)
+        && data.channel is string && data.channel.size() >= 1 && data.channel.size() <= 140
+        && data.guildId is string && data.guildId.size() <= 128
+        && data.senderId is string && isValidId(data.senderId)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 40
+        && data.senderHouse is string && isValidHouse(data.senderHouse)
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 280
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPuzzleSolve(data) {
+      return data.id is string && isValidId(data.id)
+        && data.puzzleKey is string && data.puzzleKey.size() >= 1 && data.puzzleKey.size() <= 64
+        && data.solvedByUid is string && isValidId(data.solvedByUid)
+        && data.solvedByName is string && data.solvedByName.size() >= 1 && data.solvedByName.size() <= 40
+        && data.guildId is string && data.guildId.size() <= 128
+        && data.clueNumber is number && data.clueNumber >= 1 && data.clueNumber <= 25
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Match Blocks ---
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && (existing().uid == request.auth.uid || existing().searchable == true);
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && incoming().keys().hasAll(['uid', 'displayName', 'house', 'xp', 'cluesFoundCount', 'guildId', 'dunbarTier', 'searchable', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'displayName', 'house', 'xp', 'cluesFoundCount', 'guildId', 'dunbarTier', 'searchable', 'createdAt', 'updatedAt'])
+        && isValidExplorerProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidExplorerProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'house', 'xp', 'cluesFoundCount', 'guildId', 'dunbarTier', 'searchable', 'updatedAt']);
+
+      allow delete: if false;
+
+      match /private/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId) && docId == 'account';
+        allow list: if false;
+
+        allow create: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(docId)
+          && docId == 'account'
+          && incoming().keys().hasAll(['uid', 'email', 'inkShards', 'cardCounts', 'relicCounts', 'cluesFound', 'solvedPuzzles', 'activeDeck', 'updatedAt'])
+          && incoming().keys().hasOnly(['uid', 'email', 'inkShards', 'cardCounts', 'relicCounts', 'cluesFound', 'solvedPuzzles', 'activeDeck', 'updatedAt'])
+          && isValidPrivateAccount(incoming())
+          && incoming().uid == userId
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(docId)
+          && docId == 'account'
+          && isValidPrivateAccount(incoming())
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['inkShards', 'cardCounts', 'relicCounts', 'cluesFound', 'solvedPuzzles', 'activeDeck', 'updatedAt']);
+
+        allow delete: if false;
+      }
+    }
+
+    match /guilds/{guildId} {
+      allow get: if isSignedIn() && isValidId(guildId);
+      allow list: if isSignedIn() && existing().isPublic == true;
+
+      allow create: if isVerifiedUser()
+        && isValidId(guildId)
+        && incoming().keys().hasAll(['id', 'name', 'house', 'motto', 'leaderId', 'memberCount', 'maxMembers', 'innerCount', 'sympathyCount', 'affinityCount', 'clanCount', 'cluesSolved', 'isPublic', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['id', 'name', 'house', 'motto', 'leaderId', 'memberCount', 'maxMembers', 'innerCount', 'sympathyCount', 'affinityCount', 'clanCount', 'cluesSolved', 'isPublic', 'createdAt', 'updatedAt'])
+        && isValidGuild(incoming())
+        && incoming().id == guildId
+        && incoming().leaderId == request.auth.uid
+        && incoming().memberCount == 1
+        && incoming().innerCount == 1
+        && incoming().sympathyCount == 0
+        && incoming().affinityCount == 0
+        && incoming().clanCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(guildId)
+        && isValidGuild(incoming())
+        && incoming().id == existing().id
+        && incoming().leaderId == existing().leaderId
+        && incoming().maxMembers == existing().maxMembers
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Leader edits motto, visibility, or ring allocations
+          (existing().leaderId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['motto', 'isPublic', 'innerCount', 'sympathyCount', 'affinityCount', 'clanCount', 'updatedAt']))
+          ||
+          // Action 2: Player joins or leaves guild
+          (incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'innerCount', 'sympathyCount', 'affinityCount', 'clanCount', 'updatedAt'])
+            && incoming().memberCount >= 1 && incoming().memberCount <= 150)
+          ||
+          // Action 3: Guild member increments guild cluesSolved
+          (exists(/databases/$(database)/documents/guilds/$(guildId)/members/$(request.auth.uid))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['cluesSolved', 'updatedAt'])
+            && incoming().cluesSolved == existing().cluesSolved + 1)
+        );
+
+      allow delete: if false;
+
+      match /members/{memberId} {
+        allow get: if isSignedIn() && isValidId(guildId) && isValidId(memberId)
+          && exists(/databases/$(database)/documents/guilds/$(guildId));
+        allow list: if isSignedIn() && isValidId(guildId)
+          && exists(/databases/$(database)/documents/guilds/$(guildId))
+          && existing().uid is string;
+
+        allow create: if isVerifiedUser()
+          && isValidId(guildId)
+          && isValidId(memberId)
+          && exists(/databases/$(database)/documents/guilds/$(guildId))
+          && incoming().keys().hasAll(['uid', 'displayName', 'house', 'role', 'dunbarRing', 'joinedAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['uid', 'displayName', 'house', 'role', 'dunbarRing', 'joinedAt', 'updatedAt'])
+          && isValidGuildMember(incoming())
+          && incoming().uid == memberId
+          && incoming().uid == request.auth.uid
+          && incoming().joinedAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedUser()
+          && isValidId(guildId)
+          && isValidId(memberId)
+          && exists(/databases/$(database)/documents/guilds/$(guildId))
+          && isValidGuildMember(incoming())
+          && incoming().uid == existing().uid
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().updatedAt == request.time
+          && get(/databases/$(database)/documents/guilds/$(guildId)).data.leaderId == request.auth.uid
+          && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'dunbarRing', 'updatedAt']);
+
+        allow delete: if isVerifiedUser()
+          && isValidId(guildId)
+          && isValidId(memberId)
+          && exists(/databases/$(database)/documents/guilds/$(guildId))
+          && (memberId == request.auth.uid || get(/databases/$(database)/documents/guilds/$(guildId)).data.leaderId == request.auth.uid);
+      }
+    }
+
+    match /friends/{friendshipId} {
+      allow get: if isSignedIn() && isValidId(friendshipId)
+        && request.auth.uid in existing().participants;
+      allow list: if isSignedIn()
+        && request.auth.uid in existing().participants;
+
+      allow create: if isVerifiedUser()
+        && isValidId(friendshipId)
+        && incoming().keys().hasAll(['id', 'requesterId', 'requesterName', 'recipientId', 'recipientName', 'participants', 'status', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['id', 'requesterId', 'requesterName', 'recipientId', 'recipientName', 'participants', 'status', 'createdAt', 'updatedAt'])
+        && isValidFriendship(incoming())
+        && incoming().id == friendshipId
+        && incoming().requesterId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(friendshipId)
+        && isValidFriendship(incoming())
+        && existing().status == 'pending'
+        && incoming().id == existing().id
+        && incoming().requesterId == existing().requesterId
+        && incoming().recipientId == existing().recipientId
+        && incoming().participants == existing().participants
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && request.auth.uid == existing().recipientId
+        && incoming().status in ['accepted', 'declined']
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(friendshipId)
+        && request.auth.uid in existing().participants;
+    }
+
+    match /listings/{listingId} {
+      allow get: if isSignedIn() && isValidId(listingId);
+      allow list: if isSignedIn()
+        && (existing().status == 'open' || existing().sellerId == request.auth.uid || existing().buyerId == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(listingId)
+        && incoming().keys().hasAll(['id', 'sellerId', 'sellerName', 'offerItemType', 'offerItemId', 'offerQty', 'wantItemType', 'wantItemId', 'wantQty', 'status', 'buyerId', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['id', 'sellerId', 'sellerName', 'offerItemType', 'offerItemId', 'offerQty', 'wantItemType', 'wantItemId', 'wantQty', 'status', 'buyerId', 'createdAt', 'updatedAt'])
+        && isValidTradeListing(incoming())
+        && incoming().id == listingId
+        && incoming().sellerId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().buyerId == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(listingId)
+        && isValidTradeListing(incoming())
+        && incoming().id == existing().id
+        && incoming().sellerId == existing().sellerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Seller cancels open listing
+          (existing().status == 'open'
+            && existing().sellerId == request.auth.uid
+            && incoming().status == 'cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+          ||
+          // Action 2: Buyer fulfills open listing
+          (existing().status == 'open'
+            && existing().sellerId != request.auth.uid
+            && incoming().status == 'completed'
+            && incoming().buyerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'buyerId', 'updatedAt']))
+          ||
+          // Action 3: Seller claims escrow from completed listing (terminal lock)
+          (existing().status == 'completed'
+            && existing().sellerId == request.auth.uid
+            && incoming().status == 'claimed'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+
+      allow delete: if false;
+    }
+
+    match /trades/{tradeId} {
+      allow get: if isSignedIn() && isValidId(tradeId)
+        && request.auth.uid in existing().participants;
+      allow list: if isSignedIn()
+        && request.auth.uid in existing().participants;
+
+      allow create: if isVerifiedUser()
+        && isValidId(tradeId)
+        && incoming().keys().hasAll(['id', 'fromId', 'fromName', 'toId', 'toName', 'participants', 'offerCardId', 'requestCardId', 'note', 'status', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['id', 'fromId', 'fromName', 'toId', 'toName', 'participants', 'offerCardId', 'requestCardId', 'note', 'status', 'createdAt', 'updatedAt'])
+        && isValidDirectTrade(incoming())
+        && incoming().id == tradeId
+        && incoming().fromId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(tradeId)
+        && isValidDirectTrade(incoming())
+        && incoming().id == existing().id
+        && incoming().fromId == existing().fromId
+        && incoming().toId == existing().toId
+        && incoming().participants == existing().participants
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && (
+          (existing().status == 'pending' && request.auth.uid == existing().toId && incoming().status in ['accepted', 'declined'])
+          ||
+          (existing().status == 'pending' && request.auth.uid == existing().fromId && incoming().status == 'cancelled')
+          ||
+          (existing().status == 'accepted' && request.auth.uid == existing().fromId && incoming().status == 'settled')
+        );
+
+      allow delete: if false;
+    }
+
+    match /chatMessages/{messageId} {
+      allow get: if isSignedIn() && isValidId(messageId)
+        && (existing().guildId == '' || exists(/databases/$(database)/documents/guilds/$(existing().guildId)/members/$(request.auth.uid)));
+      allow list: if isSignedIn()
+        && (existing().guildId == '' || exists(/databases/$(database)/documents/guilds/$(existing().guildId)/members/$(request.auth.uid)));
+
+      allow create: if isVerifiedUser()
+        && isValidId(messageId)
+        && incoming().keys().hasAll(['id', 'channel', 'guildId', 'senderId', 'senderName', 'senderHouse', 'text', 'createdAt'])
+        && incoming().keys().hasOnly(['id', 'channel', 'guildId', 'senderId', 'senderName', 'senderHouse', 'text', 'createdAt'])
+        && isValidChatMessage(incoming())
+        && incoming().id == messageId
+        && incoming().senderId == request.auth.uid
+        && incoming().createdAt == request.time
+        && (incoming().guildId == '' || exists(/databases/$(database)/documents/guilds/$(incoming().guildId)/members/$(request.auth.uid)));
+
+      allow update, delete: if false;
+    }
+
+    match /puzzleProgress/{puzzleId} {
+      allow get: if isSignedIn() && isValidId(puzzleId)
+        && (existing().solvedByUid == request.auth.uid || (existing().guildId != '' && exists(/databases/$(database)/documents/guilds/$(existing().guildId)/members/$(request.auth.uid))));
+      allow list: if isSignedIn()
+        && (existing().solvedByUid == request.auth.uid || (existing().guildId != '' && exists(/databases/$(database)/documents/guilds/$(existing().guildId)/members/$(request.auth.uid))));
+
+      allow create: if isVerifiedUser()
+        && isValidId(puzzleId)
+        && incoming().keys().hasAll(['id', 'puzzleKey', 'solvedByUid', 'solvedByName', 'guildId', 'clueNumber', 'createdAt'])
+        && incoming().keys().hasOnly(['id', 'puzzleKey', 'solvedByUid', 'solvedByName', 'guildId', 'clueNumber', 'createdAt'])
+        && isValidPuzzleSolve(incoming())
+        && incoming().id == puzzleId
+        && incoming().solvedByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+  }
+}

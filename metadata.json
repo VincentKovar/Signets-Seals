@@ -1,0 +1,6 @@
+{
+  "name": "Inkbound: 39 Vaults",
+  "description": "A colorful, family-friendly multiplayer treasure hunt, original ink-lore trading card game, co-op puzzle chamber, and Dunbar-tier guild adventure.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

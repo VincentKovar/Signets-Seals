@@ -1,0 +1,503 @@
+{
+  "entities": {
+    "ExplorerProfile": {
+      "title": "ExplorerProfile",
+      "description": "Public explorer profile without PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "house": {
+          "type": "string",
+          "enum": ["solis", "lumen", "verdant", "crimson", "umbra"]
+        },
+        "xp": {
+          "type": "number"
+        },
+        "cluesFoundCount": {
+          "type": "number"
+        },
+        "guildId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "dunbarTier": {
+          "type": "string",
+          "enum": ["none", "inner", "sympathy", "affinity", "clan"]
+        },
+        "searchable": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "house", "xp", "cluesFoundCount", "guildId", "dunbarTier", "searchable", "createdAt", "updatedAt"]
+    },
+    "ExplorerPrivateAccount": {
+      "title": "ExplorerPrivateAccount",
+      "description": "Owner-only PII, collectible inventory, clues, and deck.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "inkShards": {
+          "type": "number"
+        },
+        "cardCounts": {
+          "type": "object"
+        },
+        "relicCounts": {
+          "type": "object"
+        },
+        "cluesFound": {
+          "type": "array"
+        },
+        "solvedPuzzles": {
+          "type": "array"
+        },
+        "activeDeck": {
+          "type": "array"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "inkShards", "cardCounts", "relicCounts", "cluesFound", "solvedPuzzles", "activeDeck", "updatedAt"]
+    },
+    "Guild": {
+      "title": "Guild",
+      "description": "Dunbar-capped expedition guild (max 150 members across 5/15/50/150 concentric rings).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 48
+        },
+        "house": {
+          "type": "string",
+          "enum": ["solis", "lumen", "verdant", "crimson", "umbra"]
+        },
+        "motto": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "leaderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberCount": {
+          "type": "number"
+        },
+        "maxMembers": {
+          "type": "number"
+        },
+        "innerCount": {
+          "type": "number"
+        },
+        "sympathyCount": {
+          "type": "number"
+        },
+        "affinityCount": {
+          "type": "number"
+        },
+        "clanCount": {
+          "type": "number"
+        },
+        "cluesSolved": {
+          "type": "number"
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "name", "house", "motto", "leaderId", "memberCount", "maxMembers", "innerCount", "sympathyCount", "affinityCount", "clanCount", "cluesSolved", "isPublic", "createdAt", "updatedAt"]
+    },
+    "GuildMember": {
+      "title": "GuildMember",
+      "description": "Member entry within a Dunbar guild subcollection.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "house": {
+          "type": "string",
+          "enum": ["solis", "lumen", "verdant", "crimson", "umbra"]
+        },
+        "role": {
+          "type": "string",
+          "enum": ["leader", "officer", "member"]
+        },
+        "dunbarRing": {
+          "type": "string",
+          "enum": ["inner", "sympathy", "affinity", "clan"]
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "house", "role", "dunbarRing", "joinedAt", "updatedAt"]
+    },
+    "Friendship": {
+      "title": "Friendship",
+      "description": "Friend request or accepted friendship between two explorers.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requesterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requesterName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "recipientId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "participants": {
+          "type": "array"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "declined"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "requesterId", "requesterName", "recipientId", "recipientName", "participants", "status", "createdAt", "updatedAt"]
+    },
+    "TradeListing": {
+      "title": "TradeListing",
+      "description": "Public virtual item & card trade listing.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sellerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sellerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "offerItemType": {
+          "type": "string",
+          "enum": ["card", "relic"]
+        },
+        "offerItemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "offerQty": {
+          "type": "number"
+        },
+        "wantItemType": {
+          "type": "string",
+          "enum": ["card", "relic"]
+        },
+        "wantItemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "wantQty": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "completed", "claimed", "cancelled"]
+        },
+        "buyerId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "sellerId", "sellerName", "offerItemType", "offerItemId", "offerQty", "wantItemType", "wantItemId", "wantQty", "status", "buyerId", "createdAt", "updatedAt"]
+    },
+    "DirectTrade": {
+      "title": "DirectTrade",
+      "description": "Direct player-to-player trade offer.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "toId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "toName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "participants": {
+          "type": "array"
+        },
+        "offerCardId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "requestCardId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "settled", "declined", "cancelled"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "fromId", "fromName", "toId", "toName", "participants", "offerCardId", "requestCardId", "note", "status", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Persistent social chat message across Global, Trade, or Guild channels.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "channel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "guildId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "senderHouse": {
+          "type": "string",
+          "enum": ["solis", "lumen", "verdant", "crimson", "umbra"]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 280
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "channel", "guildId", "senderId", "senderName", "senderHouse", "text", "createdAt"]
+    },
+    "PuzzleSolveRecord": {
+      "title": "PuzzleSolveRecord",
+      "description": "Recorded clue puzzle solve by a player or guild team.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "puzzleKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "solvedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "solvedByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "guildId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "clueNumber": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "puzzleKey", "solvedByUid", "solvedByName", "guildId", "clueNumber", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/ExplorerProfile" },
+      "description": "Public explorer profile."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/ExplorerPrivateAccount" },
+      "description": "Private PII, inventory, card binder, and decks."
+    },
+    "/guilds/{guildId}": {
+      "schema": { "$ref": "#/entities/Guild" },
+      "description": "Dunbar-tier expedition guilds."
+    },
+    "/guilds/{guildId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/GuildMember" },
+      "description": "Subcollection of members assigned to Dunbar rings."
+    },
+    "/friends/{friendshipId}": {
+      "schema": { "$ref": "#/entities/Friendship" },
+      "description": "Friend requests and confirmed friendships."
+    },
+    "/listings/{listingId}": {
+      "schema": { "$ref": "#/entities/TradeListing" },
+      "description": "Open marketplace trade listings."
+    },
+    "/trades/{tradeId}": {
+      "schema": { "$ref": "#/entities/DirectTrade" },
+      "description": "Direct player-to-player trade offers."
+    },
+    "/chatMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Persistent social chat messages."
+    },
+    "/puzzleProgress/{puzzleId}": {
+      "schema": { "$ref": "#/entities/PuzzleSolveRecord" },
+      "description": "Solved puzzle clue records."
+    }
+  }
+}
