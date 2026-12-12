@@ -114,7 +114,7 @@ Built around anthropologist **Robin Dunbar’s cognitive social layers**, replac
 | **House Lantern** | **Silver** (`#64748B`) | Hollow diamond with vertical light slit | Card draw, deck scrying, and *Clue-Lock* bursts triggered by precision timing. | <img src="src/assets/images/card_art_lumen_1797020933643.jpg" width="96" alt="House Lantern Card Art" /> |
 | **House Verdant** | **Green** (`#059669`) | Symmetrical three-branched oak rooted on a baseline | Accelerates Signet Wax ramp, sustains board presence, and deploys early *Evasive* scouts. | <img src="src/assets/images/card_art_verdant_1797020933812.jpg" width="96" alt="House Verdant Card Art" /> |
 | **House Cairn** | **Very Dark Grey** (`#27272A`) | Three tapered flat stones balanced vertically | *Ward* protection, *Cipher-Shift* evolutions, and hand disruption from hidden trails. | <img src="src/assets/images/card_art_umbra_1797020932423.jpg" width="96" alt="House Cairn Card Art" /> |
-| **House Anvil** | **Rusty Red** (`#A93226`) | Stylized horned anvil | Aggressive challengers, Strength-boosting *Resonance Writs*, and rapid tempo pressure. | <img src="src/assets/images/card_art_crimson_1797020932936.jpg" width="96" alt="House Anvil Card Art" /> |
+| **House Anvil** | **Rusty Red** (`#A93226`) | Stylized anvil | Aggressive challengers, Strength-boosting *Resonance Writs*, and rapid tempo pressure. | <img src="src/assets/images/card_art_crimson_1797020932936.jpg" width="96" alt="House Anvil Card Art" /> |
 
 <details>
   <summary><strong>Explore Featured Signet Ring Artworks (Verdant, Cairn &amp; Anvil)</strong></summary>
