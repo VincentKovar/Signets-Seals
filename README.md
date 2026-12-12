@@ -125,6 +125,8 @@ A streamlined, strategic digital trading card game inspired by modern ink-resour
   - **Keywords**: *Sentinel*, *Ward*, *Evasive*, and *Support*.
 - **Dual Modes & Deck Builder**: Battle the **Rival Archivist** solo immediately or host/join live **WebSocket Multiplayer Tables**, using custom 20–24 card decks forged from your Codex.
 
+> **25 Vaults vs. 20 Clues — How They Connect:** Think of the **25 Clue Vaults** as the entire treasure-hunt adventure, and the **Race to 20 Clues** as the scoreboard for one card match. Across the whole game, you unlock all **25 Vaults** by grabbing your starter log (`#01`), beating team puzzle rooms (`#02`–`#04`), winning in the Card Arena (`#05`), and cracking secret riddles (`#06`–`#25`). Inside a single card duel, you score Clue points each turn—and the first player to hit **20 Clues** wins the match, unlocking **Vault `#05`** and earning **+50 Wax** for new card packs!
+
 ### 3. Real-Time Co-op Seal Chambers
 Three live-synchronized collaborative puzzle rooms powered by WebSockets (`ws`) where every rotation or letter placement updates instantly for everyone in the room:
 1. **The Astrolabe Cipher Dial (Clue `#02`)**: Align 4 concentric brass rings to target constellation indices together.
