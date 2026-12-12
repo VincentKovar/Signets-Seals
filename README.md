@@ -2,7 +2,7 @@
   <img src="src/assets/images/hero_vault_atlas_1797020931829.jpg" alt="Signet & Seal: 25 Vaults — Floating islands of the five Signet Houses surrounding the golden central vault" width="100%" />
 
   <h1>Signet &amp; Seal: 25 Vaults</h1>
-  <p><strong>A Playable Phygital Framework for Multiplayer Card Duels, Real-Time Co-op Puzzle Hunts, Escrow Trading &amp; Dunbar-Scale Guild Communities</strong></p>
+  <p><strong>A Playable "Phygital" Framework for Multiplayer Card Duels, Real-Time Co-op Puzzle Hunts, Escrow Trading &amp; Dunbar-Scaled Guild Communities</strong></p>
 
   <p>
     <a href="#core-game-flow"><img src="https://img.shields.io/badge/Clue_Hunt-25_Interactive_Vaults-059669?style=for-the-badge" alt="25 Interactive Vaults" /></a>
