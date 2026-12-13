@@ -662,29 +662,17 @@ wss.on('connection', (ws) => {
 
 const CLUE_CIPHER_ANSWERS: Record<number, string[]> = {
   1: ['SOLIS'],
-  2: ['ORBIT'],
-  3: ['BLOOM'],
-  4: ['SOLIS'],
-  5: ['GRAPPLE'],
-  6: ['FERN'],
-  7: ['TARIQ'],
-  8: ['KAEL'],
+  3: ['OAK417'],
+  5: ['IRON82'],
+  7: ['ORBIT'],
   9: ['MIRA'],
-  10: ['BRAMBLE'],
-  11: ['SOLAIRE'],
-  12: ['ZARA'],
-  13: ['NYX'],
-  14: ['VESPERA'],
-  15: ['DAWNLIGHT'],
-  16: ['WILLOW'],
+  11: ['STAR36'],
+  13: ['MIST54'],
+  15: ['BLOOM'],
   17: ['GARRICK'],
-  18: ['SKIES'],
-  19: ['COMPASS'],
-  20: ['WILDWOOD'],
-  21: ['DUNBAR'],
-  22: ['ORRERY'],
-  23: ['LYRA'],
-  24: ['ASTRID'],
+  19: ['WING73'],
+  21: ['SEAL25'],
+  23: ['SOLIS'],
   25: ['WAX'],
 };
 
@@ -692,6 +680,7 @@ app.post('/api/clues/verify', (req, res) => {
   const clueNumber = Number(req.body?.clueNumber);
   const answer = String(req.body?.answer || '')
     .trim()
+    .replace(/[\s-]+/g, '')
     .toUpperCase();
   if (!Number.isInteger(clueNumber) || clueNumber < 1 || clueNumber > 25 || !answer) {
     res.status(400).json({ valid: false });

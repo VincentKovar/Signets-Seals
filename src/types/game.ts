@@ -2,7 +2,7 @@ export type HouseId = 'solis' | 'lumen' | 'verdant' | 'crimson' | 'umbra';
 
 export type CardArchetype = 'glimmer' | 'canto' | 'relic';
 
-export type CardRarity = 'Common' | 'Uncommon' | 'Rare' | 'Vault Mythic';
+export type CardRarity = 'Common' | 'Uncommon' | 'Rare' | 'Vault Epic';
 
 export type KeywordAbility =
   | 'Rush'
@@ -51,6 +51,14 @@ export interface CardDefinition {
   cantoEffect?: 'draw_2' | 'lore_surge_2' | 'heal_3_draw_1' | 'damage_3' | 'exert_enemy';
 }
 
+export interface PhysicalPuzzleCardMeta {
+  serial: string;
+  cardTitle: string;
+  visualBadge: string;
+  puzzlePrompt: string;
+  cipherClue: string;
+}
+
 export interface ClueVault {
   number: number;
   title: string;
@@ -62,7 +70,8 @@ export interface ClueVault {
   loreEntry: string;
   rewardShards: number;
   rewardCardId?: string;
-  unlockMethod: 'code' | 'puzzle' | 'duel' | 'starter';
+  unlockMethod: 'code' | 'puzzle' | 'duel' | 'starter' | 'physical-card';
+  physicalCard?: PhysicalPuzzleCardMeta;
 }
 
 export interface RelicItem {
@@ -237,4 +246,9 @@ export interface DuelMatchState {
   p1: DuelPlayerState;
   p2: DuelPlayerState;
   logs: Array<{ id: string; text: string; house?: HouseId }>;
+}
+
+export interface ArenaSeriesState {
+  wins: number;
+  losses: number;
 }

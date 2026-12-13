@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Shield, Swords, Sparkles, Compass, ScrollText, KeyRound, Eye } from 'lucide-react';
 import type { CardDefinition, HouseId } from '../types/game';
-import { HOUSE_META } from '../data/inkboundCatalog';
+import { getCardArtImage, HOUSE_META } from '../data/inkboundCatalog';
 import { HouseSymbol } from './HouseSymbol';
 
 interface CardVisualProps {
@@ -80,6 +80,13 @@ export const CardVisual: React.FC<CardVisualProps> = ({
   const meta = HOUSE_META[card.house];
   const currentWillpower = Math.max(0, card.willpower - damage);
   const currentStrength = card.strength + strengthBonus;
+  const artSrc = getCardArtImage(card);
+  const isEpic = card.rarity === 'Vault Epic';
+  const hasBespokeArt = Boolean(card.artImage);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [card.id, artSrc]);
 
   const sizeClass = compact
     ? fullWidth
@@ -94,7 +101,7 @@ export const CardVisual: React.FC<CardVisualProps> = ({
         onClick={onClick}
         disabled={!onClick}
         className={`w-full h-full text-left bg-white rounded-xl border-2 transition-transform duration-150 select-none overflow-hidden flex flex-col ${
-          HOUSE_RING[card.house]
+          isEpic ? 'border-amber-400 shadow-[0_0_16px_rgba(245,158,11,0.32)]' : HOUSE_RING[card.house]
         } ${
           exerted ? 'rotate-6 opacity-85 ring-2 ring-amber-300' : ''
         } ${playable ? 'ring-2 ring-emerald-400 shadow-md -translate-y-1 cursor-pointer' : ''} ${
@@ -125,27 +132,78 @@ export const CardVisual: React.FC<CardVisualProps> = ({
           )}
         </div>
 
+        {isEpic && (
+          <div className="h-[3px] w-full shrink-0 bg-gradient-to-r from-amber-400 via-yellow-100 to-amber-500" />
+        )}
+
         {/* Art Frame */}
         <div
           className={`relative w-full shrink-0 ${
             compact ? 'h-20' : 'aspect-[4/3]'
           } bg-stone-100 overflow-hidden border-b border-stone-200`}
         >
-          {card.artImage && !imgError ? (
+          {artSrc && !imgError ? (
             <img
-              src={card.artImage}
+              src={artSrc}
               alt={card.name}
               referrerPolicy="no-referrer"
               onError={() => setImgError(true)}
-              className="w-full h-full object-cover object-top"
+              className={`w-full h-full object-cover ${hasBespokeArt ? 'object-top' : 'object-center'}`}
             />
           ) : (
             <EmblemArt card={card} />
           )}
+
+          {/* Subtle vignette for readability & House-background archetype distinction */}
+          {!imgError && (
+            <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent pointer-events-none" />
+          )}
+
+          {!hasBespokeArt && !imgError && card.archetype === 'canto' && (
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+              <div className="absolute inset-1 rounded-md border border-amber-200/75" />
+              <div
+                className={`${
+                  compact ? 'w-8 h-8' : 'w-11 h-11'
+                } rounded-full bg-white/88 border shadow-sm flex items-center justify-center`}
+                style={{ borderColor: meta.accentHex }}
+              >
+                <ScrollText className={compact ? 'w-4 h-4' : 'w-5 h-5'} style={{ color: meta.accentHex }} />
+              </div>
+            </div>
+          )}
+
+          {!hasBespokeArt && !imgError && card.archetype === 'relic' && (
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+              <div className="absolute inset-1 rounded-md border border-amber-300/80 ring-1 ring-inset ring-black/15" />
+              <div
+                className={`${
+                  compact ? 'w-8 h-8' : 'w-11 h-11'
+                } rounded-full bg-white/88 border shadow-sm flex items-center justify-center`}
+                style={{ borderColor: meta.accentHex }}
+              >
+                <KeyRound className={compact ? 'w-4 h-4' : 'w-5 h-5'} style={{ color: meta.accentHex }} />
+              </div>
+            </div>
+          )}
+
+          {isEpic && (
+            <>
+              <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_48%,rgba(245,158,11,0.34)_100%)] ring-1 ring-inset ring-amber-300/75 pointer-events-none" />
+              {!exerted && (
+                <span className="absolute bottom-1 left-1.5 text-[9px] font-mono-nums font-bold tracking-wider uppercase text-amber-200 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] pointer-events-none">
+                  Epic
+                </span>
+              )}
+            </>
+          )}
+
           {/* Tiny crisp House Signet crest stamped on the card frame */}
           <div
-            className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-white/95 border shadow-xs flex items-center justify-center"
-            style={{ borderColor: meta.accentHex }}
+            className={`absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-white/95 border shadow-xs flex items-center justify-center ${
+              isEpic ? 'ring-1 ring-amber-300' : ''
+            }`}
+            style={{ borderColor: isEpic ? '#D97706' : meta.accentHex }}
             title={meta.name}
           >
             <HouseSymbol house={card.house} className="w-3.5 h-3.5" color={meta.accentHex} />

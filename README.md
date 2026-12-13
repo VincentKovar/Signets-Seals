@@ -24,6 +24,17 @@ Designed for **game producers, brand leaders, experiential marketers, and puzzle
 
 ---
 
+## Gameplay Trailer
+
+<div align="center">
+  <video src="public/assets/signet_and_seal_trailer.mp4" poster="public/assets/signet_and_seal_trailer_poster.jpg" controls width="100%"></video>
+  <p>
+    <a href="public/assets/signet_and_seal_trailer.mp4"><strong>Watch / Download Official 1080p Gameplay Trailer (MP4 · 1920×1080 · 28s)</strong></a>
+  </p>
+</div>
+
+---
+
 ## Gameplay Screenshots
 
 <table>
@@ -88,14 +99,14 @@ Every subsystem feeds directly into the others, turning solo card players into p
 ```
   ┌─────────────────────────────────────────────────────────────────────┐
   │                     1. VAULT ATLAS (25 CLUE VAULTS)                 │
-  │   Crack Starter Logs, Duel Rewards, Co-op Seals & Cipher Keys       │
+  │  Starter (#01) · Even Duels · Co-op Seals · Physical Cards · Riddles│
   └───────────────┬─────────────────────────────────────┬───────────────┘
                   │ Awards Wax & Bonus Cards            │ Unlocks Lore & Relics
                   ▼                                     ▼
   ┌───────────────────────────────┐     ┌───────────────────────────────┐
   │    2. SIGNET CARD ARENA       │     │   3. CO-OP SEAL CHAMBERS      │
-  │  Race to 20 Clues · Solo Bot  │     │  Real-Time WebSocket Puzzles  │
-  │  & Live WebSocket Duels       │     │  Dial · Conduit · Cryptogram  │
+  │  Best-of-3 (Race to 20 Clues) │     │  Real-Time WebSocket Puzzles  │
+  │  Unlocks Even Vaults #02–#24  │     │  Vaults #07, #15 & #23        │
   └───────────────┬───────────────┘     └───────────────┬───────────────┘
                   │ Surplus Cards & Relics              │ Guild Coordination
                   ▼                                     ▼
@@ -109,29 +120,31 @@ Every subsystem feeds directly into the others, turning solo card players into p
 - **25 Numbered Clue Vaults (`#01`–`#25`)**: Each vault contains world lore, a continent/House affiliation, an unlock condition, and rewards (**Wax** + bonus **House Cards**).
 - **Multi-Channel Unlock Paths**:
   - **Clue `#01`**: Auto-unlocked starter chronicle.
-  - **Clues `#02`–`#04`**: Unlocked collaboratively inside live WebSocket **Co-op Seal Chambers**.
-  - **Clue `#05`**: Unlocked by winning a tactical match in the **Signet Card Arena**.
-  - **Clues `#06`–`#25`**: Unlocked via **Cipher Keys** hidden across lore entries, physical packaging, partner campaigns, or live events.
+  - **Even Vaults (`#02, #04, #06, #08, #10, #12, #14, #16, #18, #20, #22, #24`)**: Unlocked sequentially by winning a **Best-of-3** series (2 out of 3 matches) in the **Signet Card Arena**.
+  - **Clues `#07`, `#15`, & `#23`**: Unlocked collaboratively inside live WebSocket **Co-op Seal Chambers**.
+  - **Clues `#03`, `#05`, `#11`, `#13`, `#19`, & `#21`**: Unlocked by entering secret codes decoded from **hard-copy physical Puzzle Cards** (with an optional printable sample card viewer inside the Vault Inspector).
+  - **Clues `#09`, `#17`, & `#25`**: Unlocked via digital **Vault Atlas** cipher riddles.
 - **Booster Pack Economy**: Players spend **50 Wax** earned from solved vaults and matches to crack **3-Card Vault Booster Packs**, expanding their **Codex**.
 
 ### 2. Signet Card Arena
 A streamlined, strategic digital trading card game inspired by modern ink-resource battlers with custom treasure-hunt mechanics:
-- **Win Condition — Race to 20 Clues**: Exert ready **Imprints** to quest for Clue pips toward 20, or challenge opposing exerted Imprints.
+- **Match & Series Win Condition — Best-of-3 (Race to 20 Clues)**: Exert ready **Imprints** to quest for Clue pips toward 20, or challenge opposing exerted Imprints. First player to 20 Clues wins the match; winning **2 out of 3 matches** wins the series and unlocks the next sealed even Vault (`#02` → `#24`).
 - **Signet Wax Resource**: Meltable cards (marked with a golden cost ring) can be melted once per turn to permanently raise Max Signet Wax.
 - **Custom Mechanics**:
   - **Cipher-Shift**: Play evolved Imprints onto existing same-House Imprints at a reduced Wax cost—ready immediately.
   - **Resonance Writs**: Invoke action cards for `0` Wax by exerting a ready Imprint of equal or higher cost.
   - **Clue-Lock Charges**: Certain cards add Clue-Lock charges; reaching 3 charges bursts for **+2 Bonus Clues & Draw 1**.
   - **Keywords**: *Sentinel*, *Ward*, *Evasive*, and *Support*.
+- **House-Coordinated Art & Vault Epics**: Imprints, Writs, and Relics feature color-coordinated illustrations for each of the five Houses, while top-tier **Vault Epic** cards stand out with gold borders, shimmer trim, and bespoke hero/prism art.
 - **Dual Modes & Deck Builder**: Battle the **Rival Archivist** solo immediately or host/join live **WebSocket Multiplayer Tables**, using custom 20–24 card decks forged from your Codex.
 
-> **25 Vaults vs. 20 Clues — How They Connect:** Think of the **25 Clue Vaults** as the entire treasure-hunt adventure, and the **Race to 20 Clues** as the scoreboard for one card match. Across the whole game, you unlock all **25 Vaults** by grabbing your starter log (`#01`), beating team puzzle rooms (`#02`–`#04`), winning in the Card Arena (`#05`), and cracking secret riddles (`#06`–`#25`). Inside a single card duel, you score Clue points each turn—and the first player to hit **20 Clues** wins the match, unlocking **Vault `#05`** and earning **+50 Wax** for new card packs!
+> **25 Vaults vs. 20 Clues — How They Connect:** Think of the **25 Clue Vaults** as the entire treasure-hunt adventure, and the **Race to 20 Clues** as the scoreboard for one card match. Across the whole game, you unlock all **25 Vaults** by grabbing your starter log (`#01`), beating Best-of-3 Card Arena series for the 12 even Vaults (`#02`–`#24`), cracking team Seal Chambers (`#07`, `#15`, `#23`), decoding hard-copy physical Puzzle Cards (`#03`, `#05`, `#11`, `#13`, `#19`, `#21`), and solving Atlas riddles (`#09`, `#17`, `#25`). Inside a single card duel, you score Clue points each turn—the first player to hit **20 Clues** wins that match, and taking **2 of 3 matches** unlocks your next even Vault!
 
 ### 3. Real-Time Co-op Seal Chambers
 Three live-synchronized collaborative puzzle rooms powered by WebSockets (`ws`) where every rotation or letter placement updates instantly for everyone in the room:
-1. **The Astrolabe Cipher Dial (Clue `#02`)**: Align 4 concentric brass rings to target constellation indices together.
-2. **The Alchemical Wax Conduit (Clue `#03`)**: Rotate tiles on a 4×4 stone pipe grid to channel liquid wax from source to vault exit.
-3. **The 25th Chronicle Cryptogram (Clue `#04`)**: Collaboratively deduce and slot the 5-letter passphrase unlocking the Sun-Glyph Vault.
+1. **The Astrolabe Cipher Dial (Clue `#07`)**: Align 4 concentric brass rings to target constellation indices together.
+2. **The Alchemical Wax Conduit (Clue `#15`)**: Rotate tiles on a 4×4 stone pipe grid to channel liquid wax from source to vault exit.
+3. **The 25th Chronicle Cryptogram (Clue `#23`)**: Collaboratively deduce and slot the 5-letter passphrase unlocking the Sun-Glyph Vault.
 
 ### 4. Escrow-Protected Trade Bazaar
 - **Open Marketplace Listings**: Offer spare Imprints, Writs, or Vault Relics into escrow and specify the exact item wanted in return; fulfilled listings award an instant **Claim Item** escrow payout.
@@ -203,9 +216,9 @@ The visual system balances **sunlit botanical warmth** with **high-contrast jewe
 
 For **brand leaders, publishers, and live-ops producers**, Signet & Seal provides ready-made hooks for multi-channel campaigns without breaking game balance:
 
-### 1. Physical-to-Digital Cipher Drops (Clues `#06`–`#25`)
-- Print **Cipher Keys** or QR codes inside retail packaging, beverage caps, book sleeves, museum placards, or receipts.
-- Entering a physical code in the **Vault Inspector** unlocks its corresponding Vault, awards **Wax** + a **Partner Card**, and tracks campaign redemption velocity.
+### 1. Physical-to-Digital Puzzle Cards (`#03`, `#05`, `#11`, `#13`, `#19`, `#21`)
+- Print **Hard-Copy Puzzle Cards** (inspired by classic physical card-pack mysteries) or distribute codes inside retail packaging, book sleeves, museum placards, or receipts.
+- Entering a physical card code in the **Vault Inspector** unlocks its corresponding Vault, awards **Wax** + a **Partner Card**, and players testing online can inspect or print the 6 sample puzzle cards right from the Vault Inspector.
 
 ### 2. Co-Branded Collectible Imprints & Relics
 - Each of the 5 Houses maps cleanly to distinct brand archetypes (energy/solar, tech/lantern, sustainability/verdant, craft/anvil, heritage/cairn).
@@ -277,21 +290,25 @@ npm run build
 ├── firestore.rules                   # Production Firestore security & Dunbar-cap rules
 ├── firebase-blueprint.json           # Data model schema specification
 ├── firebase-applet-config.json       # Firebase client config (sanitized)
-├── public/assets/aistudio/           # Signet Ring showcase illustrations
+├── public/assets/
+│   ├── signet_and_seal_trailer.mp4   # 1080p (16:9) gameplay trailer for Ads & Steam
+│   ├── signet_and_seal_trailer_poster.jpg
+│   └── aistudio/                     # Signet Ring showcase illustrations & screenshots
 └── src/
     ├── App.tsx                       # App shell, navigation & Explorer Ledger modal
+    ├── assets/images/                # House backgrounds, Vault Epic & Prism Relic art
     ├── context/GameSessionContext.tsx # Auth, Firestore listeners & WebSocket state sync
     ├── data/inkboundCatalog.ts       # 5 Signet Houses, 30 Cards, 4 Relics & 25 Clue Vaults
     └── components/
-        ├── VaultAtlas.tsx            # 25-Vault tracker, House lore, Booster Packs & Relics
-        ├── CardArena.tsx             # Solo & Multiplayer Card Duel Table + Deck Builder
-        ├── CardVisual.tsx            # Standardized Signet Card renderer
+        ├── VaultAtlas.tsx            # 25-Vault tracker, Physical Cards modal, Packs & Relics
+        ├── CardArena.tsx             # Solo & Multiplayer Best-of-3 Card Arena + Deck Builder
+        ├── CardVisual.tsx            # House-coordinated Imprint, Writ, Relic & Vault Epic renderer
         ├── CoopPuzzles.tsx           # 3 Real-Time WebSocket Co-op Seal Chambers
         ├── TradeBazaar.tsx           # Escrow Marketplace & Direct 1:1 Player Swaps
         ├── GuildsHub.tsx             # Dunbar 5/15/50/150 Guild management & Explorer Directory
         ├── SocialDrawer.tsx          # Bottom-right live chat & friend request dock
         ├── HouseSymbol.tsx           # Vector emblems for all 5 Signet Houses
-        └── InstructionsGuide.tsx     # Interactive Field Manual & Framework overview
+        └── InstructionsGuide.tsx     # Interactive Field Manual, Play-Flow & Trailer Player
 ```
 
 ---
@@ -307,9 +324,11 @@ Interested in adapting **Signet & Seal: 25 Vaults** for a brand promotion, live 
 ## Changelog
 
 ### Recent Stability, Security & Gameplay Updates
-- **Vault Cipher Security (`#06`–`#25`)**: Replaced exposed plaintext unlock keys in `src/data/inkboundCatalog.ts` with riddles and SHA-256 `cipherHash` digests verified via `POST /api/clues/verify` (`server.ts`) and Web Crypto fallback (`src/components/VaultAtlas.tsx`).
+- **25-Vault Progression Overhaul (`#01`–`#25`)**: Replaced every even Vault (`#02`–`#24`) with sequential **Best-of-3 Card Arena** series unlocks (win 2 of 3 matches per even Vault), moved Co-op Seal Chambers to `#07`, `#15`, and `#23`, kept `#09`, `#17`, and `#25` as Vault Atlas riddles, and turned `#03`, `#05`, `#11`, `#13`, `#19`, and `#21` into hard-copy physical Puzzle Card unlocks with a printable sample cards modal (`src/data/inkboundCatalog.ts`, `src/context/GameSessionContext.tsx`, `src/components/VaultAtlas.tsx`, `src/components/CardArena.tsx`, `src/components/CoopPuzzles.tsx`, `server.ts`).
+- **Vault Cipher Security**: Replaced exposed plaintext unlock keys in `src/data/inkboundCatalog.ts` with riddles and SHA-256 `cipherHash` digests verified via `POST /api/clues/verify` (`server.ts`) and Web Crypto fallback (`src/components/VaultAtlas.tsx`).
 - **Multiplayer Duel Sync & Seat Authorization**: Added challenger profile and custom deck initialization (`guestPlayer`) in `duel:join`, participant/turn authorization on `duel:sync`, explicit room exits (`duel:leave`), disconnect cleanup, and stale room pruning (`server.ts`, `src/components/CardArena.tsx`).
 - **Atomic Firestore Transactions & Trade Escrow Recovery**: Migrated listing creation/fulfillment/claiming/cancellation, guild founding/joining/leaving/ring assignment, clue unlocks, pack openings, and direct trades to `runTransaction` in `src/context/GameSessionContext.tsx`, and added `Cancel Offer` and `Reclaim Card` recovery flows for pending and declined direct trades (`firestore.rules`, `src/components/TradeBazaar.tsx`).
 - **Card Arena Engine, Bot AI & Card Inspector**: Unified player and bot Writ/combat resolution helpers, fixed `Living Amber Acorn` healing, `Ward` targeting, defender strength modifiers, `Kael` challenge Clue-Lock triggers, and Rival Archivist Writ casting, and added House rival selection plus a Card Detail Inspector modal (`src/components/CardArena.tsx`, `src/components/CardVisual.tsx`).
 - **Deck Builder, Chat Scoping & Co-op Room Instances**: Enforced the 20-card minimum legality check with readiness indicators, `+/-` steppers, and **Reset Starter Deck**; scoped Guild Hall WebSocket chat strictly to guildmates with chronological deduplication; added Public, Guild, and custom Party Code rooms to Co-op Seal Chambers (`src/components/CoopPuzzles.tsx`); and aligned page/spec branding (`index.html`, `security_spec.md`) to **Signet & Seal: 25 Vaults**.
+- **House Card Artwork, Vault Epics & Gameplay Trailer**: Generated color-coordinated background illustrations for all five Houses plus Prism Relic art (`src/assets/images/`), added gold border & shimmer framing for **Vault Epic** cards (`src/components/CardVisual.tsx`, `src/data/inkboundCatalog.ts`), updated the Field Manual with the 25-Vault play-flow (`src/components/InstructionsGuide.tsx`), and produced a 1080p gameplay trailer (`public/assets/signet_and_seal_trailer.mp4`).
 

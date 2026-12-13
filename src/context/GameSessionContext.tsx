@@ -21,8 +21,10 @@ import {
   CLUE_VAULTS_25,
   DEFAULT_STARTER_DECK,
   STARTER_CARD_COUNTS,
+  getNextSealedEvenVault,
 } from '../data/inkboundCatalog';
 import type {
+  ArenaSeriesState,
   ChatMessage,
   CoopPuzzleRoom,
   DirectTrade,
@@ -69,6 +71,9 @@ interface GameSessionContextValue {
   activePuzzleScope: string;
   duelRooms: DuelRoomSummary[];
   activeDuelPayload: { roomId: string; room: unknown } | null;
+  unlockedClues: string[];
+  arenaSeries: ArenaSeriesState;
+  nextEvenVault: number | null;
   toastMessage: string | null;
   clearToast: () => void;
   notify: (msg: string) => void;
@@ -76,6 +81,10 @@ interface GameSessionContextValue {
   signOutUser: () => Promise<void>;
   updateHouseAndName: (displayName: string, house: HouseId) => Promise<void>;
   unlockClue: (clueNumber: number) => Promise<boolean>;
+  recordArenaMatchResult: (
+    won: boolean
+  ) => Promise<{ seriesEnded: boolean; seriesWon: boolean; unlockedVault: number | null }>;
+  resetArenaSeries: () => void;
   openCardPack: () => Promise<string[]>;
   toggleDeckCard: (cardId: string, mode?: 'toggle' | 'add' | 'remove') => Promise<void>;
   resetStarterDeck: () => Promise<void>;
@@ -189,18 +198,83 @@ export const GameSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [activePuzzleScope, setActivePuzzleScope] = useState<string>('public');
   const [duelRooms, setDuelRooms] = useState<DuelRoomSummary[]>([]);
   const [activeDuelPayload, setActiveDuelPayload] = useState<{ roomId: string; room: unknown } | null>(null);
+  const [previewCluesFound, setPreviewCluesFound] = useState<string[]>(() => {
+    try {
+      const saved = window.localStorage.getItem('signet_preview_clues');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed.map(String);
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return ['1'];
+  });
+  const [arenaSeries, setArenaSeries] = useState<ArenaSeriesState>({ wins: 0, losses: 0 });
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const locationRef = useRef<string>('Vault Atlas');
   const activeGuildIdRef = useRef<string>('');
   const activePuzzleScopeRef = useRef<string>('public');
+  const arenaSeriesRef = useRef<ArenaSeriesState>(arenaSeries);
+  const unlockedCluesRef = useRef<string[]>(['1']);
 
   const notify = useCallback((msg: string) => {
     setToastMessage(msg);
   }, []);
 
   const clearToast = useCallback(() => setToastMessage(null), []);
+
+  const unlockedClues = privateAccount?.cluesFound || previewCluesFound;
+  const nextEvenVault = getNextSealedEvenVault(unlockedClues);
+
+  useEffect(() => {
+    unlockedCluesRef.current = unlockedClues;
+  }, [unlockedClues]);
+
+  useEffect(() => {
+    arenaSeriesRef.current = arenaSeries;
+  }, [arenaSeries]);
+
+  useEffect(() => {
+    const storageKey = `signet_arena_series_${user?.uid || 'guest'}`;
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<ArenaSeriesState>;
+        const safeState: ArenaSeriesState = {
+          wins: typeof parsed.wins === 'number' && parsed.wins >= 0 && parsed.wins < 2 ? parsed.wins : 0,
+          losses: typeof parsed.losses === 'number' && parsed.losses >= 0 && parsed.losses < 2 ? parsed.losses : 0,
+        };
+        arenaSeriesRef.current = safeState;
+        setArenaSeries(safeState);
+        return;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    const blank: ArenaSeriesState = { wins: 0, losses: 0 };
+    arenaSeriesRef.current = blank;
+    setArenaSeries(blank);
+  }, [user?.uid]);
+
+  const persistArenaSeries = useCallback(
+    (next: ArenaSeriesState) => {
+      arenaSeriesRef.current = next;
+      setArenaSeries(next);
+      try {
+        window.localStorage.setItem(`signet_arena_series_${user?.uid || 'guest'}`, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+    },
+    [user?.uid]
+  );
+
+  const resetArenaSeries = useCallback(() => {
+    persistArenaSeries({ wins: 0, losses: 0 });
+  }, [persistArenaSeries]);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -556,19 +630,34 @@ export const GameSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
   };
 
-  const unlockClue = async (clueNumber: number): Promise<boolean> => {
-    const clue = CLUE_VAULTS_25.find((c) => c.number === clueNumber);
-    if (!clue) return false;
-    if (!user || !profile || !privateAccount) {
-      notify(`Clue #${clueNumber} deciphered in preview mode! Sign in to save permanently.`);
-      return true;
-    }
+  const unlockClue = useCallback(
+    async (clueNumber: number): Promise<boolean> => {
+      const clue = CLUE_VAULTS_25.find((c) => c.number === clueNumber);
+      if (!clue) return false;
+      const clueKey = String(clueNumber);
 
-    const clueKey = String(clueNumber);
-    if (privateAccount.cluesFound.includes(clueKey)) {
-      notify(`Clue #${clueNumber} is already in your Vault Ledger.`);
-      return true;
-    }
+      if (!user || !profile || !privateAccount) {
+        if (unlockedCluesRef.current.includes(clueKey)) {
+          notify(`Clue #${clueNumber} is already unlocked in preview mode.`);
+          return true;
+        }
+        const nextPreview = Array.from(new Set([...unlockedCluesRef.current, clueKey])).slice(0, 25);
+        unlockedCluesRef.current = nextPreview;
+        setPreviewCluesFound(nextPreview);
+        try {
+          window.localStorage.setItem('signet_preview_clues', JSON.stringify(nextPreview));
+        } catch {
+          // ignore storage errors
+        }
+        soundFx.playVaultUnlock();
+        notify(`Unlocked Clue #${clueNumber} in preview mode! Sign in to save permanently.`);
+        return true;
+      }
+
+      if (privateAccount.cluesFound.includes(clueKey)) {
+        notify(`Clue #${clueNumber} is already in your Vault Ledger.`);
+        return true;
+      }
 
     const privRef = doc(db, 'users', user.uid, 'private', 'account');
     const profRef = doc(db, 'users', user.uid);
@@ -616,8 +705,38 @@ export const GameSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
       return true;
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `users/${user.uid}`);
+      return false;
     }
-  };
+  },
+  [user, profile, privateAccount, notify]
+  );
+
+  const recordArenaMatchResult = useCallback(
+    async (won: boolean): Promise<{ seriesEnded: boolean; seriesWon: boolean; unlockedVault: number | null }> => {
+      const current = arenaSeriesRef.current;
+      const next: ArenaSeriesState = won
+        ? { wins: current.wins + 1, losses: current.losses }
+        : { wins: current.wins, losses: current.losses + 1 };
+
+      if (next.wins >= 2) {
+        const targetVault = getNextSealedEvenVault(unlockedCluesRef.current);
+        if (targetVault !== null) {
+          await unlockClue(targetVault);
+        }
+        persistArenaSeries({ wins: 0, losses: 0 });
+        return { seriesEnded: true, seriesWon: true, unlockedVault: targetVault };
+      }
+
+      if (next.losses >= 2) {
+        persistArenaSeries({ wins: 0, losses: 0 });
+        return { seriesEnded: true, seriesWon: false, unlockedVault: null };
+      }
+
+      persistArenaSeries(next);
+      return { seriesEnded: false, seriesWon: false, unlockedVault: null };
+    },
+    [persistArenaSeries, unlockClue]
+  );
 
   const openCardPack = async (): Promise<string[]> => {
     if (!user || !privateAccount) {
@@ -1638,6 +1757,9 @@ export const GameSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
         activePuzzleScope,
         duelRooms,
         activeDuelPayload,
+        unlockedClues,
+        arenaSeries,
+        nextEvenVault,
         toastMessage,
         clearToast,
         notify,
@@ -1645,6 +1767,8 @@ export const GameSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
         signOutUser,
         updateHouseAndName,
         unlockClue,
+        recordArenaMatchResult,
+        resetArenaSeries,
         openCardPack,
         toggleDeckCard,
         resetStarterDeck,

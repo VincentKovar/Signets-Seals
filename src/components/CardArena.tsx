@@ -11,6 +11,7 @@ import {
   Music,
   Trophy,
   KeyRound,
+  ScrollText,
   X,
 } from 'lucide-react';
 import {
@@ -18,6 +19,7 @@ import {
   DEFAULT_STARTER_DECK,
   HOUSE_META,
   RIVAL_BOT_DECK,
+  getCardArtImage,
 } from '../data/inkboundCatalog';
 import { useGameSession } from '../context/GameSessionContext';
 import type { BoardGlimmer, CardDefinition, DuelMatchState, DuelPlayerState, HouseId } from '../types/game';
@@ -116,7 +118,12 @@ function createBotMatch(
     winnerSeat: null,
     p1: buildInitialPlayer(playerUid, playerName, playerHouse, deckIds),
     p2: buildInitialPlayer('bot_archivist', `Rival ${rivalMeta.name}`, rivalHouse, HOUSE_RIVAL_DECKS[rivalHouse]),
-    logs: [{ id: 'init', text: `Duel begun vs Rival ${rivalMeta.name}! First Explorer to 20 Clues unlocks Vault #05.` }],
+    logs: [
+      {
+        id: 'init',
+        text: `Duel begun vs Rival ${rivalMeta.name}! First to 20 Clues wins the match (win 2 of 3 to unlock the next even Vault).`,
+      },
+    ],
   };
 }
 
@@ -382,8 +389,10 @@ export const CardArena: React.FC = () => {
     privateAccount,
     duelRooms,
     activeDuelPayload,
+    arenaSeries,
+    nextEvenVault,
     sendWsMessage,
-    unlockClue,
+    recordArenaMatchResult,
     toggleDeckCard,
     resetStarterDeck,
     notify,
@@ -393,6 +402,11 @@ export const CardArena: React.FC = () => {
   const [arenaTab, setArenaTab] = useState<'table' | 'deck' | 'lobby'>('table');
   const [rivalHouse, setRivalHouse] = useState<HouseId>('crimson');
   const [inspectedCard, setInspectedCard] = useState<CardDefinition | null>(null);
+  const [inspectorImgError, setInspectorImgError] = useState(false);
+
+  useEffect(() => {
+    setInspectorImgError(false);
+  }, [inspectedCard?.id]);
   const [match, setMatch] = useState<DuelMatchState>(() =>
     createBotMatch(
       profile?.uid || 'guest',
@@ -408,6 +422,14 @@ export const CardArena: React.FC = () => {
   const [soundMuted, setSoundMuted] = useState(false);
   const [activeMpRoomId, setActiveMpRoomId] = useState<string | null>(null);
   const [localSeat, setLocalSeat] = useState<'p1' | 'p2'>('p1');
+  const [seriesOutcome, setSeriesOutcome] = useState<{
+    wonMatch: boolean;
+    seriesEnded: boolean;
+    seriesWon: boolean;
+    unlockedVault: number | null;
+    winsAfter: number;
+    lossesAfter: number;
+  } | null>(null);
   const botTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clueAwardedRef = useRef(false);
   const leftRoomIdsRef = useRef<Set<string>>(new Set());
@@ -457,14 +479,27 @@ export const CardArena: React.FC = () => {
     [activeMpRoomId, sendWsMessage]
   );
 
-  // Award Clue #5 on victory
+  // Record Best-of-3 Arena series progress & unlock next sequential even Vault on 2 series wins
   useEffect(() => {
-    if (match.winnerSeat === mySeat && !clueAwardedRef.current) {
-      clueAwardedRef.current = true;
+    if (!match.winnerSeat || clueAwardedRef.current) return;
+    clueAwardedRef.current = true;
+    const wonMatch = match.winnerSeat === mySeat;
+    const winsAfter = wonMatch ? arenaSeries.wins + 1 : arenaSeries.wins;
+    const lossesAfter = wonMatch ? arenaSeries.losses : arenaSeries.losses + 1;
+    if (wonMatch) {
       soundFx.playVaultUnlock();
-      unlockClue(5);
     }
-  }, [match.winnerSeat, mySeat, unlockClue]);
+    void recordArenaMatchResult(wonMatch).then((res) => {
+      setSeriesOutcome({
+        wonMatch,
+        seriesEnded: res.seriesEnded,
+        seriesWon: res.seriesWon,
+        unlockedVault: res.unlockedVault,
+        winsAfter,
+        lossesAfter,
+      });
+    });
+  }, [match.winnerSeat, mySeat, arenaSeries.wins, arenaSeries.losses, recordArenaMatchResult]);
 
   // Bot turn logic
   useEffect(() => {
@@ -607,6 +642,7 @@ export const CardArena: React.FC = () => {
       sendWsMessage({ type: 'duel:leave', roomId: activeMpRoomId });
     }
     clueAwardedRef.current = false;
+    setSeriesOutcome(null);
     setActiveMpRoomId(null);
     setLocalSeat('p1');
     setInkMode(false);
@@ -846,6 +882,7 @@ export const CardArena: React.FC = () => {
     fresh.logs = [{ id: 'mp_init', text: 'Multiplayer Arena table opened! Waiting for challenger.' }];
     setLocalSeat('p1');
     clueAwardedRef.current = false;
+    setSeriesOutcome(null);
     setMatch(fresh);
     sendWsMessage({
       type: 'duel:create',
@@ -885,6 +922,7 @@ export const CardArena: React.FC = () => {
     setLocalSeat('p2');
     setActiveMpRoomId(roomId);
     clueAwardedRef.current = false;
+    setSeriesOutcome(null);
     sendWsMessage({
       type: 'duel:join',
       roomId,
@@ -910,7 +948,7 @@ export const CardArena: React.FC = () => {
         <div>
           <h2 className="text-xl font-bold text-stone-900">Signet Card Arena</h2>
           <p className="text-xs text-stone-600">
-            Race to 20 Clues · Melt cards into Signet Wax once per turn · Trigger Cipher-Shift, Resonance Writs &amp; Clue-Lock
+            Win 2 of 3 matches (each to 20 Clues) to unlock the next even Vault · Melt cards into Signet Wax once per turn
           </p>
         </div>
 
@@ -1133,6 +1171,12 @@ export const CardArena: React.FC = () => {
                   ))}
                 </select>
               )}
+              <div className="text-xs font-mono-nums bg-amber-950/60 border border-amber-400/50 text-amber-100 px-3 py-1.5 rounded-lg">
+                Series {Math.min(3, arenaSeries.wins + arenaSeries.losses + 1)}/3 · {arenaSeries.wins}–{arenaSeries.losses}
+                {nextEvenVault !== null
+                  ? ` · Target: Vault #${String(nextEvenVault).padStart(2, '0')}`
+                  : ' · All Even Vaults Open'}
+              </div>
               <div className="text-xs font-mono-nums bg-emerald-950/60 border border-emerald-600/60 px-3 py-1.5 rounded-lg">
                 Turn {match.turnNumber} · {isMyTurn ? 'Your Turn' : `${opp.name} Acting`}
               </div>
@@ -1406,20 +1450,37 @@ export const CardArena: React.FC = () => {
                     <Trophy className="w-6 h-6" />
                   </div>
                   <h3 className="text-2xl font-bold">
-                    {match.winnerSeat === mySeat ? 'Vault Clue Victory!' : 'Rival Claimed the Vault'}
+                    {seriesOutcome?.seriesWon
+                      ? seriesOutcome.unlockedVault !== null
+                        ? `Series Victory! Vault #${String(seriesOutcome.unlockedVault).padStart(2, '0')} Unlocked`
+                        : 'Best-of-3 Series Victory!'
+                      : match.winnerSeat === mySeat
+                      ? 'Match Victory!'
+                      : seriesOutcome?.seriesEnded
+                      ? 'Series Defeat — Series Reset'
+                      : 'Rival Claimed This Match'}
                   </h3>
-                  <p className="text-sm text-stone-600 mt-2">
-                    Final Clues: {me.lore} – {opp.lore}.{' '}
-                    {match.winnerSeat === mySeat
-                      ? 'Clue #05 & +50 Wax credited to your Vault Ledger!'
-                      : 'Refine your deck and challenge again!'}
+                  <p className="text-sm text-stone-600 mt-2 font-mono-nums">
+                    Final Clues: {me.lore} – {opp.lore}
+                    {seriesOutcome ? ` · Series Record: ${seriesOutcome.winsAfter}–${seriesOutcome.lossesAfter}` : ''}
+                  </p>
+                  <p className="text-sm text-stone-600 mt-1.5">
+                    {seriesOutcome?.seriesWon
+                      ? seriesOutcome.unlockedVault !== null
+                        ? `You won 2 of 3 matches and unlocked Vault #${String(seriesOutcome.unlockedVault).padStart(2, '0')}!`
+                        : 'You swept the Best-of-3 series—all 12 even Vaults are now unlocked!'
+                      : match.winnerSeat === mySeat
+                      ? 'Win 1 more match in this Best-of-3 series to unlock the next even Vault.'
+                      : seriesOutcome?.seriesEnded
+                      ? 'Your opponent took 2 matches first. Start a fresh Best-of-3 series whenever ready!'
+                      : 'Tighten your deck and take the next match to even the series.'}
                   </p>
                   <button
                     type="button"
                     onClick={handleRestartBot}
                     className="mt-5 px-5 py-2.5 bg-[#D1357A] hover:bg-[#B82867] text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer"
                   >
-                    Play Again
+                    {seriesOutcome?.seriesEnded ? 'Start Next Series' : 'Play Next Match'}
                   </button>
                 </motion.div>
               </motion.div>
@@ -1443,32 +1504,90 @@ export const CardArena: React.FC = () => {
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className="max-w-md w-full bg-white rounded-2xl border border-stone-200 shadow-2xl overflow-hidden text-stone-900"
+              className={`max-w-md w-full bg-white rounded-2xl border-2 shadow-2xl overflow-hidden text-stone-900 ${
+                inspectedCard.rarity === 'Vault Epic' ? 'border-amber-400' : 'border-stone-200'
+              }`}
             >
-              <div
-                className="px-5 py-4 flex items-center justify-between gap-3 text-white"
-                style={{ backgroundColor: HOUSE_META[inspectedCard.house].accentHex }}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="w-7 h-7 rounded-full bg-black/25 ring-2 ring-amber-300/80 flex items-center justify-center font-mono-nums text-sm font-bold shrink-0">
-                    {inspectedCard.cost}
-                  </span>
-                  <div className="min-w-0">
-                    <h4 className="text-base font-bold truncate">{inspectedCard.name}</h4>
-                    <div className="text-xs text-white/85 truncate">{inspectedCard.subtitle}</div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setInspectedCard(null)}
-                  aria-label="Close card inspector"
-                  className="p-1.5 rounded-lg bg-black/20 hover:bg-black/35 text-white cursor-pointer"
+                <div
+                  className="px-5 py-4 flex items-center justify-between gap-3 text-white"
+                  style={{ backgroundColor: HOUSE_META[inspectedCard.house].accentHex }}
                 >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-7 h-7 rounded-full bg-black/25 ring-2 ring-amber-300/80 flex items-center justify-center font-mono-nums text-sm font-bold shrink-0">
+                      {inspectedCard.cost}
+                    </span>
+                    <div className="min-w-0">
+                      <h4 className="text-base font-bold truncate">{inspectedCard.name}</h4>
+                      <div className="text-xs text-white/85 truncate">{inspectedCard.subtitle}</div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setInspectedCard(null)}
+                    aria-label="Close card inspector"
+                    className="p-1.5 rounded-lg bg-black/20 hover:bg-black/35 text-white cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
 
-              <div className="p-5 space-y-4">
+                {inspectedCard.rarity === 'Vault Epic' && (
+                  <div className="h-1 w-full bg-gradient-to-r from-amber-400 via-yellow-100 to-amber-500" />
+                )}
+
+                <div className="relative w-full aspect-[4/3] max-h-52 bg-stone-100 overflow-hidden border-b border-stone-200">
+                  {!inspectorImgError ? (
+                    <img
+                      src={getCardArtImage(inspectedCard)}
+                      alt={inspectedCard.name}
+                      referrerPolicy="no-referrer"
+                      onError={() => setInspectorImgError(true)}
+                      className={`w-full h-full object-cover ${inspectedCard.artImage ? 'object-top' : 'object-center'}`}
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center bg-stone-100">
+                      <HouseSymbol
+                        house={inspectedCard.house}
+                        className="w-12 h-12"
+                        color={HOUSE_META[inspectedCard.house].accentHex}
+                      />
+                    </div>
+                  )}
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent pointer-events-none" />
+                  {!inspectedCard.artImage && !inspectorImgError && inspectedCard.archetype === 'canto' && (
+                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                      <div className="absolute inset-2 rounded-lg border border-amber-200/75" />
+                      <div
+                        className="w-12 h-12 rounded-full bg-white/90 border shadow-sm flex items-center justify-center"
+                        style={{ borderColor: HOUSE_META[inspectedCard.house].accentHex }}
+                      >
+                        <ScrollText
+                          className="w-6 h-6"
+                          style={{ color: HOUSE_META[inspectedCard.house].accentHex }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                  {!inspectedCard.artImage && !inspectorImgError && inspectedCard.archetype === 'relic' && (
+                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                      <div className="absolute inset-2 rounded-lg border border-amber-300/80 ring-1 ring-inset ring-black/15" />
+                      <div
+                        className="w-12 h-12 rounded-full bg-white/90 border shadow-sm flex items-center justify-center"
+                        style={{ borderColor: HOUSE_META[inspectedCard.house].accentHex }}
+                      >
+                        <KeyRound
+                          className="w-6 h-6"
+                          style={{ color: HOUSE_META[inspectedCard.house].accentHex }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                  {inspectedCard.rarity === 'Vault Epic' && (
+                    <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_48%,rgba(245,158,11,0.34)_100%)] ring-1 ring-inset ring-amber-300/75 pointer-events-none" />
+                  )}
+                </div>
+
+                <div className="p-5 space-y-4">
                 <div className="flex items-center justify-between text-xs text-stone-600">
                   <span className="flex items-center gap-1.5 font-semibold" style={{ color: HOUSE_META[inspectedCard.house].accentHex }}>
                     <HouseSymbol house={inspectedCard.house} className="w-3.5 h-3.5" color={HOUSE_META[inspectedCard.house].accentHex} />

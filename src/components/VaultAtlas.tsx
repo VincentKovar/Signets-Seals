@@ -1,6 +1,19 @@
 import React, { useState } from 'react';
-import { motion } from 'motion/react';
-import { Compass, Lock, CheckCircle2, Sparkles, KeyRound, PackageOpen } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+import {
+  Compass,
+  Lock,
+  CheckCircle2,
+  Sparkles,
+  KeyRound,
+  PackageOpen,
+  Swords,
+  Puzzle,
+  Printer,
+  IdCard,
+  X,
+  Eye,
+} from 'lucide-react';
 import {
   CARD_CATALOG,
   CLUE_VAULTS_25,
@@ -9,7 +22,7 @@ import {
   RELIC_CATALOG,
 } from '../data/inkboundCatalog';
 import { useGameSession } from '../context/GameSessionContext';
-import type { HouseId } from '../types/game';
+import type { ClueVault, HouseId } from '../types/game';
 import { CardVisual } from './CardVisual';
 import { HouseSymbol } from './HouseSymbol';
 
@@ -17,6 +30,14 @@ interface VaultAtlasProps {
   onNavigatePlay: () => void;
   onNavigatePuzzles: () => void;
 }
+
+const UNLOCK_METHOD_LABELS: Record<ClueVault['unlockMethod'], string> = {
+  starter: 'Starter Vault',
+  duel: 'Card Arena · Best of 3',
+  puzzle: 'Co-op Seal Chamber',
+  'physical-card': 'Physical Puzzle Card',
+  code: 'Vault Riddle',
+};
 
 async function sha256Hex(text: string): Promise<string> {
   const data = new TextEncoder().encode(text);
@@ -27,16 +48,28 @@ async function sha256Hex(text: string): Promise<string> {
 }
 
 export const VaultAtlas: React.FC<VaultAtlasProps> = ({ onNavigatePlay, onNavigatePuzzles }) => {
-  const { profile, privateAccount, unlockClue, openCardPack, notify } = useGameSession();
+  const {
+    profile,
+    privateAccount,
+    unlockedClues,
+    arenaSeries,
+    nextEvenVault,
+    unlockClue,
+    openCardPack,
+    notify,
+  } = useGameSession();
   const [selectedHouse, setSelectedHouse] = useState<HouseId>('solis');
   const [vaultFilter, setVaultFilter] = useState<'all' | 'unlocked' | HouseId>('all');
   const [activeClueNum, setActiveClueNum] = useState<number>(1);
   const [cipherInput, setCipherInput] = useState('');
   const [recentPackCards, setRecentPackCards] = useState<string[]>([]);
   const [heroImgError, setHeroImgError] = useState(false);
+  const [showSampleCardsModal, setShowSampleCardsModal] = useState(false);
+  const [revealedHintNums, setRevealedHintNums] = useState<Record<number, boolean>>({});
 
-  const unlockedSet = new Set(privateAccount?.cluesFound || ['1']);
+  const unlockedSet = new Set(unlockedClues);
   const unlockedCount = unlockedSet.size;
+  const physicalCardVaults = CLUE_VAULTS_25.filter((c) => c.unlockMethod === 'physical-card' && c.physicalCard);
 
   const filteredClues = CLUE_VAULTS_25.filter((c) => {
     if (vaultFilter === 'all') return true;
@@ -48,31 +81,36 @@ export const VaultAtlas: React.FC<VaultAtlasProps> = ({ onNavigatePlay, onNaviga
 
   const handleDecodeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = cipherInput.trim().toUpperCase();
-    if (!cleaned) return;
+    const rawTrimmed = cipherInput.trim().toUpperCase();
+    const normalized = rawTrimmed.replace(/[\s-]+/g, '');
+    if (!normalized) return;
 
     let valid = false;
     try {
       const resp = await fetch('/api/clues/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clueNumber: activeClue.number, answer: cleaned }),
+        body: JSON.stringify({ clueNumber: activeClue.number, answer: normalized }),
       });
       if (resp.ok) {
         const json = (await resp.json()) as { valid?: boolean };
         valid = Boolean(json.valid);
       } else {
-        valid = (await sha256Hex(cleaned)) === activeClue.cipherHash;
+        valid = (await sha256Hex(normalized)) === activeClue.cipherHash;
       }
     } catch {
-      valid = (await sha256Hex(cleaned)) === activeClue.cipherHash;
+      valid = (await sha256Hex(normalized)) === activeClue.cipherHash;
     }
 
     if (valid) {
       await unlockClue(activeClue.number);
       setCipherInput('');
     } else {
-      notify(`Cipher "${cleaned}" did not unlock Clue #${activeClue.number}. Check the clue riddle!`);
+      notify(
+        activeClue.unlockMethod === 'physical-card'
+          ? `Card code "${rawTrimmed}" did not unlock Clue #${activeClue.number}. Check the puzzle card.`
+          : `Cipher "${rawTrimmed}" did not unlock Clue #${activeClue.number}. Check the clue riddle!`
+      );
     }
   };
 
@@ -233,7 +271,10 @@ export const VaultAtlas: React.FC<VaultAtlasProps> = ({ onNavigatePlay, onNaviga
           <div className="flex items-start justify-between gap-3">
             <div>
               <div className="text-xs text-stone-500">
-                {activeClue.continent} · {HOUSE_META[activeClue.house].name}
+                {activeClue.continent} · {HOUSE_META[activeClue.house].name} ·{' '}
+                <span className="font-semibold text-stone-700">
+                  {UNLOCK_METHOD_LABELS[activeClue.unlockMethod]}
+                </span>
               </div>
               <h3 className="text-xl font-bold text-stone-900 mt-0.5">{activeClue.title}</h3>
             </div>
@@ -260,22 +301,100 @@ export const VaultAtlas: React.FC<VaultAtlasProps> = ({ onNavigatePlay, onNaviga
           </div>
 
           {!unlockedSet.has(String(activeClue.number)) && (
-            <form onSubmit={handleDecodeSubmit} className="flex gap-2">
-              <input
-                type="text"
-                value={cipherInput}
-                onChange={(e) => setCipherInput(e.target.value)}
-                placeholder="Enter Cipher Key..."
-                className="flex-1 px-3 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D1357A]"
-              />
-              <button
-                type="submit"
-                className="px-4 py-2 bg-[#D1357A] hover:bg-[#B82867] text-white text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer"
-              >
-                <KeyRound className="w-4 h-4" />
-                Unlock
-              </button>
-            </form>
+            <>
+              {activeClue.unlockMethod === 'duel' && (
+                <div className="space-y-3 pt-1">
+                  <div className="bg-emerald-50/80 border border-emerald-200 rounded-xl p-3 text-xs text-stone-700 space-y-1">
+                    <div className="font-semibold text-emerald-950 font-mono-nums">
+                      Current Best-of-3 Series: {arenaSeries.wins} / 2 Wins · {arenaSeries.losses} / 2 Losses
+                    </div>
+                    <div>
+                      {nextEvenVault !== null
+                        ? `Next sequential Arena reward: Vault #${String(nextEvenVault).padStart(2, '0')}`
+                        : 'All 12 Arena even vaults unlocked!'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onNavigatePlay}
+                    className="w-full px-4 py-2.5 bg-[#D1357A] hover:bg-[#B82867] text-white text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Swords className="w-4 h-4" />
+                    Open Card Arena
+                  </button>
+                </div>
+              )}
+
+              {activeClue.unlockMethod === 'puzzle' && (
+                <button
+                  type="button"
+                  onClick={onNavigatePuzzles}
+                  className="w-full px-4 py-2.5 bg-[#D1357A] hover:bg-[#B82867] text-white text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Puzzle className="w-4 h-4" />
+                  Open Seal Chambers
+                </button>
+              )}
+
+              {activeClue.unlockMethod === 'physical-card' && (
+                <div className="space-y-2.5">
+                  <form onSubmit={handleDecodeSubmit} className="flex gap-2">
+                    <input
+                      type="text"
+                      value={cipherInput}
+                      onChange={(e) => setCipherInput(e.target.value)}
+                      placeholder="Enter Card Code..."
+                      className="flex-1 px-3 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D1357A] uppercase"
+                    />
+                    <button
+                      type="submit"
+                      className="px-4 py-2 bg-[#D1357A] hover:bg-[#B82867] text-white text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <KeyRound className="w-4 h-4" />
+                      Unlock
+                    </button>
+                  </form>
+                  <button
+                    type="button"
+                    onClick={() => setShowSampleCardsModal(true)}
+                    className="w-full px-4 py-2 bg-pink-50 hover:bg-pink-100 text-[#9D1D58] border border-pink-200 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <IdCard className="w-4 h-4" />
+                    View Printable Sample Cards (#03, #05, #11, #13, #19, #21)
+                  </button>
+                </div>
+              )}
+
+              {activeClue.unlockMethod === 'code' && (
+                <form onSubmit={handleDecodeSubmit} className="flex gap-2">
+                  <input
+                    type="text"
+                    value={cipherInput}
+                    onChange={(e) => setCipherInput(e.target.value)}
+                    placeholder="Enter Cipher Key..."
+                    className="flex-1 px-3 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D1357A]"
+                  />
+                  <button
+                    type="submit"
+                    className="px-4 py-2 bg-[#D1357A] hover:bg-[#B82867] text-white text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <KeyRound className="w-4 h-4" />
+                    Unlock
+                  </button>
+                </form>
+              )}
+            </>
+          )}
+
+          {unlockedSet.has(String(activeClue.number)) && activeClue.unlockMethod === 'physical-card' && (
+            <button
+              type="button"
+              onClick={() => setShowSampleCardsModal(true)}
+              className="w-full px-4 py-2 bg-pink-50 hover:bg-pink-100 text-[#9D1D58] border border-pink-200 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <IdCard className="w-4 h-4" />
+              View Printable Sample Cards
+            </button>
           )}
         </div>
       </section>
@@ -429,6 +548,130 @@ export const VaultAtlas: React.FC<VaultAtlasProps> = ({ onNavigatePlay, onNaviga
           </div>
         </div>
       </section>
+
+      {/* Printable Sample Physical Puzzle Cards Modal */}
+      <AnimatePresence>
+        {showSampleCardsModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setShowSampleCardsModal(false)}
+            className="fixed inset-0 bg-stone-950/75 backdrop-blur-xs flex items-center justify-center p-4 z-50 print:static print:bg-white print:p-0"
+          >
+            <motion.div
+              initial={{ scale: 0.96, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.96, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="max-w-4xl w-full max-h-[88vh] overflow-y-auto bg-white rounded-2xl border border-stone-200 shadow-2xl text-stone-900 print:max-h-none print:shadow-none print:border-0"
+            >
+              <div className="sticky top-0 bg-white/95 backdrop-blur-xs border-b border-stone-200 px-6 py-4 flex flex-wrap items-center justify-between gap-3 z-10 print:hidden">
+                <div>
+                  <h3 className="text-lg font-bold text-stone-900">Hard-Copy Physical Puzzle Cards</h3>
+                  <p className="text-xs text-stone-600">
+                    Inspect or print these 6 sample physical cards—solve the visual puzzle on each card to decode its Vault key.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="px-3.5 py-2 bg-pink-50 hover:bg-pink-100 text-[#9D1D58] border border-pink-200 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Printer className="w-4 h-4" />
+                    Print Cards
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowSampleCardsModal(false)}
+                    aria-label="Close sample cards modal"
+                    className="p-2 rounded-lg border border-stone-200 hover:bg-stone-100 text-stone-700 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-4 print:grid-cols-2 print:gap-3 print:p-2">
+                {physicalCardVaults.map((vault) => {
+                  const cardMeta = vault.physicalCard!;
+                  const houseMeta = HOUSE_META[vault.house];
+                  const isUnlocked = unlockedSet.has(String(vault.number));
+                  const hintOpen = Boolean(revealedHintNums[vault.number]);
+                  return (
+                    <div
+                      key={vault.number}
+                      className={`rounded-xl border-2 p-4 flex flex-col justify-between gap-3 bg-gradient-to-br from-white to-amber-50/40 ${houseMeta.borderClass}`}
+                    >
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-mono-nums font-bold text-stone-600">
+                            {cardMeta.serial} · Vault #{String(vault.number).padStart(2, '0')}
+                          </span>
+                          <span className="flex items-center gap-1 font-semibold" style={{ color: houseMeta.accentHex }}>
+                            <HouseSymbol house={vault.house} className="w-3.5 h-3.5" color={houseMeta.accentHex} />
+                            {houseMeta.name}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-3 bg-stone-900 text-amber-100 rounded-lg px-3.5 py-2.5">
+                          <div className="min-w-0">
+                            <div className="text-[11px] uppercase tracking-wide text-amber-300/80">Physical Card Plate</div>
+                            <div className="text-sm font-bold text-white truncate">{cardMeta.cardTitle}</div>
+                          </div>
+                          <div className="font-mono-nums text-base font-bold tracking-wider text-amber-300 shrink-0">
+                            {cardMeta.visualBadge}
+                          </div>
+                        </div>
+
+                        <p className="text-xs text-stone-700 leading-relaxed">{cardMeta.puzzlePrompt}</p>
+
+                        {hintOpen && (
+                          <div className="bg-amber-50 border border-amber-200 rounded-lg p-2.5 text-xs text-amber-950 leading-relaxed">
+                            <strong className="font-semibold">Decoding Hint:</strong> {cardMeta.cipherClue}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="pt-2 border-t border-stone-200/80 flex flex-wrap items-center justify-between gap-2 print:hidden">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setRevealedHintNums((prev) => ({ ...prev, [vault.number]: !prev[vault.number] }))
+                          }
+                          className="text-xs font-semibold text-stone-600 hover:text-stone-900 flex items-center gap-1 cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          {hintOpen ? 'Hide Hint' : 'Show Decoding Hint'}
+                        </button>
+
+                        {isUnlocked ? (
+                          <span className="text-xs font-semibold text-emerald-700 flex items-center gap-1">
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Unlocked
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveClueNum(vault.number);
+                              setCipherInput('');
+                              setShowSampleCardsModal(false);
+                            }}
+                            className="px-3 py-1.5 bg-[#D1357A] hover:bg-[#B82867] text-white text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            Enter Code for #{String(vault.number).padStart(2, '0')}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

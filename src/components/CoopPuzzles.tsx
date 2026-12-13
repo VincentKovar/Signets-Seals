@@ -101,9 +101,9 @@ export const CoopPuzzles: React.FC = () => {
     if (eligibleUnlockRef.current[scopeRoomKey] && !rewardedMap[scopeRoomKey]) {
       setRewardedMap((prev) => ({ ...prev, [scopeRoomKey]: true }));
       soundFx.playVaultUnlock();
-      if (room.roomId === 'cipher-dial') unlockClue(2);
-      if (room.roomId === 'alchemy-grid') unlockClue(3);
-      if (room.roomId === 'chronicle-cryptogram') unlockClue(4);
+      if (room.roomId === 'cipher-dial') unlockClue(7);
+      if (room.roomId === 'alchemy-grid') unlockClue(15);
+      if (room.roomId === 'chronicle-cryptogram') unlockClue(23);
     }
   }, [room, scopeRoomKey, rewardedMap, unlockClue]);
 
@@ -178,7 +178,7 @@ export const CoopPuzzles: React.FC = () => {
           <div>
             <h2 className="text-xl font-bold text-stone-900">Real-Time Co-op Seal Chambers</h2>
             <p className="text-xs text-stone-600">
-              Every move syncs live across Explorers in your room. Crack chambers together to unlock Clues #02, #03, and #04.
+              Every move syncs live across Explorers in your room. Crack chambers together to unlock Clues #07, #15, and #23.
             </p>
           </div>
 
@@ -190,7 +190,7 @@ export const CoopPuzzles: React.FC = () => {
                 activeChamber === 'cipher-dial' ? 'bg-[#D1357A] text-white shadow-xs' : 'text-stone-700 hover:text-stone-950'
               }`}
             >
-              01. Astrolabe Dial (Clue #02)
+              01. Astrolabe Dial (Clue #07)
             </button>
             <button
               type="button"
@@ -199,7 +199,7 @@ export const CoopPuzzles: React.FC = () => {
                 activeChamber === 'alchemy-grid' ? 'bg-[#D1357A] text-white shadow-xs' : 'text-stone-700 hover:text-stone-950'
               }`}
             >
-              02. Conduit Grid (Clue #03)
+              02. Conduit Grid (Clue #15)
             </button>
             <button
               type="button"
@@ -208,7 +208,7 @@ export const CoopPuzzles: React.FC = () => {
                 activeChamber === 'chronicle-cryptogram' ? 'bg-[#D1357A] text-white shadow-xs' : 'text-stone-700 hover:text-stone-950'
               }`}
             >
-              03. Starlight Cryptogram (Clue #04)
+              03. Starlight Cryptogram (Clue #23)
             </button>
           </div>
         </div>
