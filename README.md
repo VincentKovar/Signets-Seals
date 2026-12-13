@@ -29,7 +29,7 @@ Designed for **game producers, brand leaders, experiential marketers, and puzzle
 <div align="center">
   <video src="public/assets/signet_and_seal_trailer.mp4" poster="public/assets/signet_and_seal_trailer_poster.jpg" controls width="100%"></video>
   <p>
-    <a href="public/assets/signet_and_seal_trailer.mp4"><strong>Watch / Download Official 1080p Gameplay Trailer (MP4 · 1920×1080 · 28s)</strong></a>
+    <a href="public/assets/signet_and_seal_trailer.mp4"><strong>Watch / Download Official 1080p Gameplay Trailer (MP4 · 1920×1080 · 28s · 6.9 MB)</strong></a>
   </p>
 </div>
 
@@ -330,5 +330,5 @@ Interested in adapting **Signet & Seal: 25 Vaults** for a brand promotion, live 
 - **Atomic Firestore Transactions & Trade Escrow Recovery**: Migrated listing creation/fulfillment/claiming/cancellation, guild founding/joining/leaving/ring assignment, clue unlocks, pack openings, and direct trades to `runTransaction` in `src/context/GameSessionContext.tsx`, and added `Cancel Offer` and `Reclaim Card` recovery flows for pending and declined direct trades (`firestore.rules`, `src/components/TradeBazaar.tsx`).
 - **Card Arena Engine, Bot AI & Card Inspector**: Unified player and bot Writ/combat resolution helpers, fixed `Living Amber Acorn` healing, `Ward` targeting, defender strength modifiers, `Kael` challenge Clue-Lock triggers, and Rival Archivist Writ casting, and added House rival selection plus a Card Detail Inspector modal (`src/components/CardArena.tsx`, `src/components/CardVisual.tsx`).
 - **Deck Builder, Chat Scoping & Co-op Room Instances**: Enforced the 20-card minimum legality check with readiness indicators, `+/-` steppers, and **Reset Starter Deck**; scoped Guild Hall WebSocket chat strictly to guildmates with chronological deduplication; added Public, Guild, and custom Party Code rooms to Co-op Seal Chambers (`src/components/CoopPuzzles.tsx`); and aligned page/spec branding (`index.html`, `security_spec.md`) to **Signet & Seal: 25 Vaults**.
-- **House Card Artwork, Vault Epics & Gameplay Trailer**: Generated color-coordinated background illustrations for all five Houses plus Prism Relic art (`src/assets/images/`), added gold border & shimmer framing for **Vault Epic** cards (`src/components/CardVisual.tsx`, `src/data/inkboundCatalog.ts`), updated the Field Manual with the 25-Vault play-flow (`src/components/InstructionsGuide.tsx`), and produced a 1080p gameplay trailer (`public/assets/signet_and_seal_trailer.mp4`).
+- **House Card Artwork, Vault Epics & Gameplay Trailer**: Generated color-coordinated background illustrations for all five Houses plus Prism Relic art (`src/assets/images/`), added gold border & shimmer framing for **Vault Epic** cards (`src/components/CardVisual.tsx`, `src/data/inkboundCatalog.ts`), updated the Field Manual with the 25-Vault play-flow (`src/components/InstructionsGuide.tsx`), and produced a GitHub-ready 1080p gameplay trailer (`public/assets/signet_and_seal_trailer.mp4`, 6.9 MB).
 
