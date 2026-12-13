@@ -17,7 +17,7 @@ import {
   ScrollText,
   Eye,
   Film,
-  Download,
+  ExternalLink,
 } from 'lucide-react';
 import { HOUSE_META, DUNBAR_TIERS } from '../data/inkboundCatalog';
 import type { HouseId } from '../types/game';
@@ -69,6 +69,7 @@ const VAULT_PATHS = [
 
 export const InstructionsGuide: React.FC<InstructionsGuideProps> = ({ onNavigate }) => {
   const [topic, setTopic] = useState<GuideTopic>('overview');
+  const [trailerPreviewFallback, setTrailerPreviewFallback] = useState(false);
 
   const topics: Array<{ id: GuideTopic; label: string; icon: React.ReactNode }> = [
     { id: 'overview', label: 'Overview & Play-Flow', icon: <BookOpen className="w-4 h-4" /> },
@@ -537,13 +538,13 @@ export const InstructionsGuide: React.FC<InstructionsGuideProps> = ({ onNavigate
           )}
       </div>
 
-      {/* Gameplay Trailer Showcase (16:9 1080p MP4 for Steam & Ads) */}
+      {/* Gameplay Trailer Showcase */}
       <div className="bg-white/95 border border-emerald-900/15 rounded-2xl p-6 sm:p-8 space-y-4 shadow-md shadow-emerald-950/10">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="text-xs font-semibold text-emerald-800 flex items-center gap-1.5">
               <Film className="w-4 h-4" />
-              Official Gameplay Trailer · 1920×1080 (16:9) · 30 fps · H.264 / AAC Stereo
+              Official Gameplay Trailer · 1920×1080 (16:9) · 28s with Soundtrack
             </div>
             <h2 className="text-xl font-bold text-stone-900 mt-0.5">
               Signet &amp; Seal: 25 Vaults
@@ -551,24 +552,30 @@ export const InstructionsGuide: React.FC<InstructionsGuideProps> = ({ onNavigate
           </div>
 
           <a
-            href="/assets/signet_and_seal_trailer.mp4"
-            download="signet_and_seal_trailer.mp4"
+            href="https://youtu.be/_lkw2r4Yj0s"
+            target="_blank"
+            rel="noopener noreferrer"
             className="px-4 py-2.5 bg-[#D1357A] hover:bg-[#B82867] text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
           >
-            <Download className="w-4 h-4" />
-            Download Trailer MP4
+            <ExternalLink className="w-4 h-4" />
+            Watch on YouTube
           </a>
         </div>
 
-        <div className="rounded-xl overflow-hidden border border-stone-200 bg-stone-950 aspect-video shadow-inner">
-          <video
-            controls
-            preload="metadata"
-            poster="/assets/signet_and_seal_trailer_poster.jpg"
-            src="/assets/signet_and_seal_trailer.mp4"
-            className="w-full h-full object-contain"
+        <a
+          href="https://youtu.be/_lkw2r4Yj0s"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="block rounded-xl overflow-hidden border border-stone-200 bg-stone-950 aspect-video shadow-inner hover:opacity-95 transition-opacity"
+        >
+          <img
+            src={trailerPreviewFallback ? '/assets/signet_and_seal_trailer_poster.jpg' : '/assets/signet_and_seal_preview.gif'}
+            alt="Signet & Seal: 25 Vaults — Gameplay Preview (Watch full 1080p trailer on YouTube)"
+            referrerPolicy="no-referrer"
+            onError={() => setTrailerPreviewFallback(true)}
+            className="w-full h-full object-cover"
           />
-        </div>
+        </a>
       </div>
     </section>
   );

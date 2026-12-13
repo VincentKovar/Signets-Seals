@@ -27,9 +27,11 @@ Designed for **game producers, brand leaders, experiential marketers, and puzzle
 ## Gameplay Trailer
 
 <div align="center">
-  <video src="public/assets/signet_and_seal_trailer.mp4" poster="public/assets/signet_and_seal_trailer_poster.jpg" controls width="100%"></video>
+  <a href="https://youtu.be/_lkw2r4Yj0s" target="_blank" rel="noopener noreferrer">
+    <img src="public/assets/signet_and_seal_preview.gif" alt="Signet & Seal: 25 Vaults — Gameplay Preview (Click to watch full 1080p trailer on YouTube)" width="100%" />
+  </a>
   <p>
-    <a href="public/assets/signet_and_seal_trailer.mp4"><strong>Watch / Download Official 1080p Gameplay Trailer (MP4 · 1920×1080 · 28s · 6.9 MB)</strong></a>
+    <a href="https://youtu.be/_lkw2r4Yj0s" target="_blank" rel="noopener noreferrer"><strong>▶ Watch Full 1080p Gameplay Trailer with Sound on YouTube</strong></a>
   </p>
 </div>
 
@@ -291,7 +293,7 @@ npm run build
 ├── firebase-blueprint.json           # Data model schema specification
 ├── firebase-applet-config.json       # Firebase client config (sanitized)
 ├── public/assets/
-│   ├── signet_and_seal_trailer.mp4   # 1080p (16:9) gameplay trailer for Ads & Steam
+│   ├── signet_and_seal_preview.gif # Lightweight animated gameplay preview for GitHub README
 │   ├── signet_and_seal_trailer_poster.jpg
 │   └── aistudio/                     # Signet Ring showcase illustrations & screenshots
 └── src/
@@ -330,5 +332,5 @@ Interested in adapting **Signet & Seal: 25 Vaults** for a brand promotion, live 
 - **Atomic Firestore Transactions & Trade Escrow Recovery**: Migrated listing creation/fulfillment/claiming/cancellation, guild founding/joining/leaving/ring assignment, clue unlocks, pack openings, and direct trades to `runTransaction` in `src/context/GameSessionContext.tsx`, and added `Cancel Offer` and `Reclaim Card` recovery flows for pending and declined direct trades (`firestore.rules`, `src/components/TradeBazaar.tsx`).
 - **Card Arena Engine, Bot AI & Card Inspector**: Unified player and bot Writ/combat resolution helpers, fixed `Living Amber Acorn` healing, `Ward` targeting, defender strength modifiers, `Kael` challenge Clue-Lock triggers, and Rival Archivist Writ casting, and added House rival selection plus a Card Detail Inspector modal (`src/components/CardArena.tsx`, `src/components/CardVisual.tsx`).
 - **Deck Builder, Chat Scoping & Co-op Room Instances**: Enforced the 20-card minimum legality check with readiness indicators, `+/-` steppers, and **Reset Starter Deck**; scoped Guild Hall WebSocket chat strictly to guildmates with chronological deduplication; added Public, Guild, and custom Party Code rooms to Co-op Seal Chambers (`src/components/CoopPuzzles.tsx`); and aligned page/spec branding (`index.html`, `security_spec.md`) to **Signet & Seal: 25 Vaults**.
-- **House Card Artwork, Vault Epics & Gameplay Trailer**: Generated color-coordinated background illustrations for all five Houses plus Prism Relic art (`src/assets/images/`), added gold border & shimmer framing for **Vault Epic** cards (`src/components/CardVisual.tsx`, `src/data/inkboundCatalog.ts`), updated the Field Manual with the 25-Vault play-flow (`src/components/InstructionsGuide.tsx`), and produced a GitHub-ready 1080p gameplay trailer (`public/assets/signet_and_seal_trailer.mp4`, 6.9 MB).
+- **House Card Artwork, Vault Epics & Gameplay Trailer**: Generated color-coordinated background illustrations for all five Houses plus Prism Relic art (`src/assets/images/`), added gold border & shimmer framing for **Vault Epic** cards (`src/components/CardVisual.tsx`, `src/data/inkboundCatalog.ts`), updated the Field Manual with the 25-Vault play-flow (`src/components/InstructionsGuide.tsx`), and added a lightweight animated README highlight preview linked to the 1080p YouTube trailer (`public/assets/signet_and_seal_preview.gif`, `https://youtu.be/_lkw2r4Yj0s`).
 
