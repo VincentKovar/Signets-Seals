@@ -1,0 +1,460 @@
+[
+  {
+    "id": "solis_sun_warden",
+    "name": "Warden of the Fifth Ray",
+    "house": "SOLIS",
+    "type": "AGENT",
+    "cost": 3,
+    "basePower": 2,
+    "baseWillpower": 4,
+    "cluesValue": 2,
+    "effects": [
+      {
+        "trigger": "ON_PLAY",
+        "action": "GAIN_CLUES",
+        "target": "SELF",
+        "value": 1
+      },
+      {
+        "trigger": "ON_CRACK",
+        "action": "GAIN_WAX",
+        "target": "SELF",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "lantern_watch_imprint",
+    "name": "Watchman's Signal",
+    "house": "LANTERN",
+    "type": "IMPRINT",
+    "cost": 2,
+    "effects": [
+      {
+        "trigger": "ON_PLAY",
+        "action": "DRAW_CARDS",
+        "target": "SELF",
+        "value": 1
+      },
+      {
+        "trigger": "ON_PLAY",
+        "action": "SEAL_SHUT",
+        "target": "CHOSEN_AGENT",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "solis_falconer",
+    "name": "Aurelia, Sun Falconer",
+    "house": "SOLIS",
+    "type": "AGENT",
+    "cost": 4,
+    "cluesValue": 2,
+    "effects": [],
+    "basePower": 3,
+    "baseWillpower": 5
+  },
+  {
+    "id": "solis_sentinel",
+    "name": "Bastion Lion-Scribe",
+    "house": "SOLIS",
+    "type": "AGENT",
+    "cost": 3,
+    "cluesValue": 1,
+    "effects": [],
+    "basePower": 2,
+    "baseWillpower": 5
+  },
+  {
+    "id": "solis_apprentice",
+    "name": "Tariq, Dial Apprentice",
+    "house": "SOLIS",
+    "type": "AGENT",
+    "cost": 2,
+    "cluesValue": 1,
+    "effects": [],
+    "basePower": 2,
+    "baseWillpower": 3
+  },
+  {
+    "id": "solis_paladin",
+    "name": "Solaire, Vault Paladin",
+    "house": "SOLIS",
+    "type": "AGENT",
+    "cost": 6,
+    "cluesValue": 3,
+    "effects": [],
+    "basePower": 4,
+    "baseWillpower": 6
+  },
+  {
+    "id": "solis_canto_dawn",
+    "name": "Anthem of Dawnlight",
+    "house": "SOLIS",
+    "type": "IMPRINT",
+    "cost": 3,
+    "cluesValue": 0,
+    "effects": [
+      {
+        "trigger": "ON_PLAY",
+        "action": "DRAW_CARDS",
+        "target": "SELF",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "solis_relic_compass",
+    "name": "Amber Sun-Compass",
+    "house": "SOLIS",
+    "type": "SEAL",
+    "cost": 2,
+    "cluesValue": 1,
+    "effects": [
+      {
+        "trigger": "ON_PLAY",
+        "action": "GAIN_WAX",
+        "target": "SELF",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "lumen_owl",
+    "name": "Archimedes, Brass Owl",
+    "house": "LANTERN",
+    "type": "AGENT",
+    "cost": 4,
+    "cluesValue": 2,
+    "effects": [],
+    "basePower": 3,
+    "baseWillpower": 4
+  },
+  {
+    "id": "lumen_courier",
+    "name": "Pip, Zeppelin Courier",
+    "house": "LANTERN",
+    "type": "AGENT",
+    "cost": 1,
+    "cluesValue": 1,
+    "effects": [],
+    "basePower": 1,
+    "baseWillpower": 2
+  },
+  {
+    "id": "lumen_tinkerer",
+    "name": "Mira, Gearwright",
+    "house": "LANTERN",
+    "type": "AGENT",
+    "cost": 3,
+    "cluesValue": 1,
+    "effects": [],
+    "basePower": 2,
+    "baseWillpower": 4
+  },
+  {
+    "id": "lumen_admiral",
+    "name": "Captain Vespera",
+    "house": "LANTERN",
+    "type": "AGENT",
+    "cost": 5,
+    "cluesValue": 2,
+    "effects": [
+      {
+        "trigger": "ON_PLAY",
+        "action": "EXERT",
+        "target": "CHOSEN_AGENT",
+        "value": 1
+      }
+    ],
+    "basePower": 4,
+    "baseWillpower": 5
+  },
+  {
+    "id": "lumen_canto_chart",
+    "name": "Ballad of Open Skies",
+    "house": "LANTERN",
+    "type": "IMPRINT",
+    "cost": 3,
+    "cluesValue": 0,
+    "effects": [
+      {
+        "trigger": "ON_PLAY",
+        "action": "DRAW_CARDS",
+        "target": "SELF",
+        "value": 2
+      }
+    ]
+  },
+  {
+    "id": "lumen_relic_orrery",
+    "name": "Pocket Cloud-Orrery",
+    "house": "LANTERN",
+    "type": "SEAL",
+    "cost": 2,
+    "cluesValue": 1,
+    "effects": [
+      {
+        "trigger": "ON_PLAY",
+        "action": "DRAW_CARDS",
+        "target": "SELF",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "verdant_stag",
+    "name": "Sylvanis, Vine Stag",
+    "house": "VERDANT",
+    "type": "AGENT",
+    "cost": 5,
+    "cluesValue": 2,
+    "effects": [],
+    "basePower": 4,
+    "baseWillpower": 6
+  },
+  {
+    "id": "verdant_sprout",
+    "name": "Fern, Canopy Herbalist",
+    "house": "VERDANT",
+    "type": "AGENT",
+    "cost": 2,
+    "cluesValue": 1,
+    "effects": [
+      {
+        "trigger": "ON_PLAY",
+        "action": "GAIN_WAX",
+        "target": "SELF",
+        "value": 1
+      }
+    ],
+    "basePower": 1,
+    "baseWillpower": 3
+  },
+  {
+    "id": "verdant_badger",
+    "name": "Bramble, Root Digger",
+    "house": "VERDANT",
+    "type": "AGENT",
+    "cost": 3,
+    "cluesValue": 1,
+    "effects": [],
+    "basePower": 3,
+    "baseWillpower": 4
+  },
+  {
+    "id": "verdant_dryad",
+    "name": "Willow, Ancient Archivist",
+    "house": "VERDANT",
+    "type": "AGENT",
+    "cost": 6,
+    "cluesValue": 3,
+    "effects": [],
+    "basePower": 3,
+    "baseWillpower": 7
+  },
+  {
+    "id": "verdant_canto_bloom",
+    "name": "Chorus of the Wildwood",
+    "house": "VERDANT",
+    "type": "IMPRINT",
+    "cost": 2,
+    "cluesValue": 0,
+    "effects": [
+      {
+        "trigger": "ON_PLAY",
+        "action": "GAIN_CLUES",
+        "target": "SELF",
+        "value": 2
+      }
+    ]
+  },
+  {
+    "id": "verdant_relic_seed",
+    "name": "Living Amber Acorn",
+    "house": "VERDANT",
+    "type": "SEAL",
+    "cost": 2,
+    "cluesValue": 1,
+    "effects": [
+      {
+        "trigger": "ON_PLAY",
+        "action": "GAIN_WAX",
+        "target": "SELF",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "crimson_acrobat",
+    "name": "Kael, Canyon Runner",
+    "house": "ANVIL",
+    "type": "AGENT",
+    "cost": 3,
+    "cluesValue": 1,
+    "effects": [],
+    "basePower": 4,
+    "baseWillpower": 3
+  },
+  {
+    "id": "crimson_scout",
+    "name": "Zara, Torch Sprinter",
+    "house": "ANVIL",
+    "type": "AGENT",
+    "cost": 1,
+    "cluesValue": 1,
+    "effects": [],
+    "basePower": 2,
+    "baseWillpower": 2
+  },
+  {
+    "id": "crimson_smith",
+    "name": "Garrick, Forge Raider",
+    "house": "ANVIL",
+    "type": "AGENT",
+    "cost": 4,
+    "cluesValue": 1,
+    "effects": [],
+    "basePower": 5,
+    "baseWillpower": 4
+  },
+  {
+    "id": "crimson_captain",
+    "name": "Captain Scarlett",
+    "house": "ANVIL",
+    "type": "AGENT",
+    "cost": 5,
+    "cluesValue": 2,
+    "effects": [
+      {
+        "trigger": "ON_PLAY",
+        "action": "DEAL_DAMAGE",
+        "target": "CHOSEN_AGENT",
+        "value": 2
+      }
+    ],
+    "basePower": 5,
+    "baseWillpower": 5
+  },
+  {
+    "id": "crimson_canto_strike",
+    "name": "Drumbeat of the Canyon",
+    "house": "ANVIL",
+    "type": "IMPRINT",
+    "cost": 3,
+    "cluesValue": 0,
+    "effects": [
+      {
+        "trigger": "ON_PLAY",
+        "action": "DEAL_DAMAGE",
+        "target": "CHOSEN_AGENT",
+        "value": 3
+      }
+    ]
+  },
+  {
+    "id": "crimson_relic_grapple",
+    "name": "Brass Sky-Grapple",
+    "house": "ANVIL",
+    "type": "SEAL",
+    "cost": 2,
+    "cluesValue": 1,
+    "effects": []
+  },
+  {
+    "id": "umbra_fox",
+    "name": "Nyx, Starlight Fox",
+    "house": "CAIRN",
+    "type": "AGENT",
+    "cost": 4,
+    "cluesValue": 3,
+    "effects": [],
+    "basePower": 2,
+    "baseWillpower": 4
+  },
+  {
+    "id": "umbra_scribe",
+    "name": "Lyra, Cipher Whisperer",
+    "house": "CAIRN",
+    "type": "AGENT",
+    "cost": 2,
+    "cluesValue": 1,
+    "effects": [],
+    "basePower": 2,
+    "baseWillpower": 3
+  },
+  {
+    "id": "umbra_moth",
+    "name": "Lunaire Moth",
+    "house": "CAIRN",
+    "type": "AGENT",
+    "cost": 3,
+    "cluesValue": 2,
+    "effects": [],
+    "basePower": 2,
+    "baseWillpower": 3
+  },
+  {
+    "id": "umbra_oracle",
+    "name": "Astrid, Vault Oracle",
+    "house": "CAIRN",
+    "type": "AGENT",
+    "cost": 5,
+    "cluesValue": 3,
+    "effects": [
+      {
+        "trigger": "ON_PLAY",
+        "action": "GAIN_CLUES",
+        "target": "SELF",
+        "value": 2
+      },
+      {
+        "trigger": "ON_PLAY",
+        "action": "EXERT",
+        "target": "CHOSEN_AGENT",
+        "value": 1
+      }
+    ],
+    "basePower": 3,
+    "baseWillpower": 5
+  },
+  {
+    "id": "umbra_canto_constellation",
+    "name": "Nocturne of 25 Stars",
+    "house": "CAIRN",
+    "type": "IMPRINT",
+    "cost": 3,
+    "cluesValue": 0,
+    "effects": [
+      {
+        "trigger": "ON_PLAY",
+        "action": "EXERT",
+        "target": "CHOSEN_AGENT",
+        "value": 1
+      },
+      {
+        "trigger": "ON_PLAY",
+        "action": "GAIN_CLUES",
+        "target": "SELF",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "umbra_relic_prism",
+    "name": "Twilight Cipher Prism",
+    "house": "CAIRN",
+    "type": "SEAL",
+    "cost": 2,
+    "cluesValue": 1,
+    "effects": [
+      {
+        "trigger": "ON_PLAY",
+        "action": "GAIN_CLUES",
+        "target": "SELF",
+        "value": 1
+      }
+    ]
+  }
+]

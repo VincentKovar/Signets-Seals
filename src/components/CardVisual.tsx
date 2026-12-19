@@ -9,8 +9,12 @@ interface CardVisualProps {
   compact?: boolean;
   fullWidth?: boolean;
   exerted?: boolean;
+  sealedShut?: boolean;
+  shake?: boolean;
   damage?: number;
   strengthBonus?: number;
+  effectivePower?: number;
+  effectiveWillpower?: number;
   playable?: boolean;
   selected?: boolean;
   onClick?: () => void;
@@ -68,8 +72,12 @@ export const CardVisual: React.FC<CardVisualProps> = ({
   compact = false,
   fullWidth = false,
   exerted = false,
+  sealedShut = false,
+  shake = false,
   damage = 0,
   strengthBonus = 0,
+  effectivePower,
+  effectiveWillpower,
   playable = false,
   selected = false,
   onClick,
@@ -78,8 +86,10 @@ export const CardVisual: React.FC<CardVisualProps> = ({
 }) => {
   const [imgError, setImgError] = useState(false);
   const meta = HOUSE_META[card.house];
-  const currentWillpower = Math.max(0, card.willpower - damage);
-  const currentStrength = card.strength + strengthBonus;
+  const baseWillpower = effectiveWillpower ?? card.willpower;
+  const currentWillpower = Math.max(0, baseWillpower - damage);
+  const currentStrength = effectivePower ?? (card.strength + strengthBonus);
+  const isPowerBuffed = effectivePower !== undefined ? effectivePower > card.strength : strengthBonus > 0;
   const artSrc = getCardArtImage(card);
   const isEpic = card.rarity === 'Vault Epic';
   const hasBespokeArt = Boolean(card.artImage);
@@ -95,7 +105,7 @@ export const CardVisual: React.FC<CardVisualProps> = ({
     : 'w-full h-full';
 
   return (
-    <div className={`relative group ${sizeClass}`}>
+    <div className={`relative group ${sizeClass} ${shake ? 'animate-[card-shake_0.32s_ease-in-out]' : ''}`}>
       <button
         type="button"
         onClick={onClick}
@@ -104,6 +114,8 @@ export const CardVisual: React.FC<CardVisualProps> = ({
           isEpic ? 'border-amber-400 shadow-[0_0_16px_rgba(245,158,11,0.32)]' : HOUSE_RING[card.house]
         } ${
           exerted ? 'rotate-6 opacity-85 ring-2 ring-amber-300' : ''
+        } ${
+          sealedShut ? 'ring-2 ring-rose-400/90' : ''
         } ${playable ? 'ring-2 ring-emerald-400 shadow-md -translate-y-1 cursor-pointer' : ''} ${
           selected ? 'ring-4 ring-[#D1357A] -translate-y-1.5 shadow-lg' : ''
         } ${onClick ? 'hover:-translate-y-1 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D1357A]' : 'cursor-default'}`}
@@ -208,10 +220,14 @@ export const CardVisual: React.FC<CardVisualProps> = ({
           >
             <HouseSymbol house={card.house} className="w-3.5 h-3.5" color={meta.accentHex} />
           </div>
-          {/* Exerted banner */}
-          {exerted && (
-            <div className="absolute inset-x-0 bottom-0 bg-stone-900/80 text-amber-200 text-[10px] font-mono-nums text-center py-0.5">
-              EXERTED
+          {/* Exerted / Sealed Shut banner */}
+          {(sealedShut || exerted) && (
+            <div
+              className={`absolute inset-x-0 bottom-0 text-[10px] font-mono-nums text-center py-0.5 ${
+                sealedShut ? 'bg-rose-950/90 text-rose-200' : 'bg-stone-900/80 text-amber-200'
+              }`}
+            >
+              {sealedShut && exerted ? 'EXERTED · SEALED' : sealedShut ? 'SEALED SHUT' : 'EXERTED'}
             </div>
           )}
         </div>
@@ -241,7 +257,7 @@ export const CardVisual: React.FC<CardVisualProps> = ({
           <div className="flex items-center justify-between pt-1 border-t border-stone-100 text-xs font-mono-nums font-bold min-h-[22px] shrink-0">
             {card.archetype === 'glimmer' ? (
               <div className="flex items-center gap-2">
-                <span className={`flex items-center gap-0.5 ${strengthBonus > 0 ? 'text-amber-600' : 'text-rose-700'}`} title="Strength">
+                <span className={`flex items-center gap-0.5 ${isPowerBuffed ? 'text-amber-600' : 'text-rose-700'}`} title="Strength">
                   <Swords className="w-3.5 h-3.5" />
                   {currentStrength}
                 </span>
